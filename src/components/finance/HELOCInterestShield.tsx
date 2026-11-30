@@ -3,6 +3,17 @@
 import { useState, useEffect } from 'react';
 import { freshFetch } from '@/lib/freshFetch';
 
+function fmt(n: number) {
+  const value = Number(n);
+  if (!Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
 interface ShieldMetrics {
   helocRate: number;
   currentBalance: number;
@@ -52,7 +63,7 @@ export default function HELOCInterestShield({ refreshToken = 0 }: { refreshToken
 
   if (loading) {
     return (
-      <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-5 animate-pulse space-y-3">
+      <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4 animate-pulse space-y-3">
         <div className="h-4 bg-[#222] rounded w-1/3" />
         <div className="h-8 bg-[#222] rounded w-2/3" />
       </div>
@@ -61,7 +72,7 @@ export default function HELOCInterestShield({ refreshToken = 0 }: { refreshToken
 
   if (!data) {
     return (
-      <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-5">
+      <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
         <p className="text-[11px] text-[#555]">HELOC numbers are unavailable until the Finance sheet can be read.</p>
       </div>
     );
@@ -73,23 +84,23 @@ export default function HELOCInterestShield({ refreshToken = 0 }: { refreshToken
       {/* Header Activation Row Layout */}
       <div 
         onClick={handleToggleExpand}
-        className="p-5 flex items-center justify-between cursor-pointer active:bg-[#161616] transition-colors"
+        className="p-4 flex items-start justify-between gap-3 cursor-pointer active:bg-[#161616] transition-colors"
       >
-        <div>
-          <div className="text-xs font-semibold tracking-wider text-[#555] uppercase flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] font-semibold tracking-wider text-[#555] uppercase flex flex-wrap items-center gap-2">
             <span>🛡️ Velocity Banking Core</span>
             <span className="bg-[#f0a050]/10 text-[#f0a050] text-[10px] px-1.5 py-0.5 rounded font-mono font-normal">
               {data.helocRate.toFixed(2)}% APR
             </span>
           </div>
-          <div className="text-2xl font-bold font-mono text-[#22c55e] mt-1">
-            ${data.interestShieldedThisMonth.toFixed(2)}
+          <div className="text-2xl font-bold font-mono text-[#22c55e] mt-1 tracking-tight break-words">
+            {fmt(data.interestShieldedThisMonth)}
           </div>
           <div className="text-[11px] text-[#555] mt-0.5">Avoided Interest This Cycle</div>
-          <div className="text-[11px] text-[#ef4444] font-mono mt-1">Balance {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Math.abs(data.currentBalance))}</div>
+          <div className="text-[11px] text-[#ef4444] font-mono mt-1 break-words">Balance {fmt(data.currentBalance)}</div>
         </div>
-        <div className="text-right">
-          <span className="text-xs font-bold text-[#f0a050]">
+        <div className="text-right shrink-0">
+          <span className="text-[11px] font-bold text-[#f0a050]">
             {expanded ? 'HIDE DETAILS ↑' : 'VIEW ENGINE ↓'}
           </span>
         </div>
@@ -97,20 +108,20 @@ export default function HELOCInterestShield({ refreshToken = 0 }: { refreshToken
 
       {/* Expandable Data Matrix Drawer */}
       {expanded && (
-        <div className="px-5 pb-5 pt-2 border-t border-[#161616] bg-black/40 space-y-4">
+        <div className="px-4 pb-4 pt-2 border-t border-[#161616] bg-black/40 space-y-4">
           
           {/* Visual Progress Stack Grid */}
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-black/60 border border-[#1a1a1a] rounded-xl p-3">
               <span className="text-[10px] text-[#555] block uppercase font-medium">Monthly Injections</span>
-              <span className="text-sm font-bold font-mono text-white mt-1 block">
-                ${data.totalIncomeDeposited.toFixed(2)}
+              <span className="text-sm font-bold font-mono text-white mt-1 block break-words">
+                {fmt(data.totalIncomeDeposited)}
               </span>
             </div>
             <div className="bg-black/60 border border-[#1a1a1a] rounded-xl p-3">
               <span className="text-[10px] text-[#555] block uppercase font-medium">Daily Debt Accrual</span>
-              <span className="text-sm font-bold font-mono text-[#ef4444] mt-1 block">
-                ${data.estimatedDailyAccrual.toFixed(2)}
+              <span className="text-sm font-bold font-mono text-[#ef4444] mt-1 block break-words">
+                {fmt(data.estimatedDailyAccrual)}
               </span>
             </div>
           </div>
@@ -123,9 +134,9 @@ export default function HELOCInterestShield({ refreshToken = 0 }: { refreshToken
           </div>
 
           {/* Bounds Date Window Label */}
-          <div className="text-[10px] font-mono text-[#333] text-center tracking-tight uppercase flex justify-between px-1">
+          <div className="text-[10px] font-mono text-[#555] tracking-tight uppercase flex flex-wrap justify-between gap-x-3 gap-y-1 px-1">
             <span>Mode: Calendar Cycle</span>
-            <span>Ledger: {data.cycleDateRange.start} → {data.cycleDateRange.end}</span>
+            <span className="break-words">Ledger: {data.cycleDateRange.start} → {data.cycleDateRange.end}</span>
           </div>
           
         </div>

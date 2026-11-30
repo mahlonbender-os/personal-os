@@ -86,7 +86,7 @@ export default function TodayPage() {
   });
 
   return (
-    <div className="min-h-screen bg-black text-white pb-24">
+    <div className="min-h-screen bg-black text-white pb-24 overflow-x-hidden">
       <div className="sticky top-0 z-30 bg-black border-b border-[#1a1a1a] px-4 pt-14 pb-3">
         <h1 className="text-xl font-bold text-white" style={{ fontFamily: 'Syne, system-ui, sans-serif' }}>Today</h1>
         {refreshing ? (
@@ -105,22 +105,32 @@ export default function TodayPage() {
       }}>
         <div className="px-4 pt-4 space-y-4">
           <section className="rounded-2xl bg-[#111] border border-[#1a1a1a] overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[#1a1a1a]">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#1a1a1a]">
               <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Calendar</p>
-              <button type="button" onClick={() => router.push('/calendar')} className="text-[11px] font-semibold text-[#f0a050]">Open</button>
+              <button type="button" onClick={() => router.push('/calendar')} className="text-[11px] font-semibold text-[#f0a050] shrink-0">Open</button>
             </div>
             {loading && events.length === 0 ? (
-              <p className="px-4 py-4 text-[11px] text-[#333]">Loading…</p>
+              <div className="px-4 py-3 space-y-3 animate-pulse">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="space-y-1.5">
+                    <div className="h-3 bg-[#1a1a1a] rounded w-3/5" />
+                    <div className="h-2 bg-[#1a1a1a] rounded w-2/5" />
+                  </div>
+                ))}
+              </div>
             ) : events.length === 0 ? (
-              <p className="px-4 py-4 text-[11px] text-[#333]">Nothing on the calendar this week</p>
+              <div className="px-4 py-8 text-center">
+                <p className="text-sm text-[#888]">Nothing scheduled this week</p>
+                <p className="text-[11px] text-[#555] mt-1">New events will show up here.</p>
+              </div>
             ) : (
               <div className="divide-y divide-[#141414]">
                 {events.map((event, index) => (
-                  <div key={event.id || index} className="flex items-center gap-3 px-4 py-2.5">
+                  <div key={event.id || index} className="flex items-center gap-3 px-4 py-3 min-w-0">
                     <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: event.color || '#f0a050' }} />
                     <div className="min-w-0">
                       <p className="text-[13px] text-[#ddd] truncate">{event.title}</p>
-                      <p className="text-[10px] text-[#555]">{formatWhen(event.start, event.allDay)}</p>
+                      <p className="text-[10px] text-[#555] truncate">{formatWhen(event.start, event.allDay)}</p>
                     </div>
                   </div>
                 ))}
@@ -129,20 +139,27 @@ export default function TodayPage() {
           </section>
 
           <section className="rounded-2xl bg-[#111] border border-[#1a1a1a] overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[#1a1a1a]">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#1a1a1a]">
               <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Tasks</p>
-              <button type="button" onClick={() => router.push('/tasks')} className="text-[11px] font-semibold text-[#f0a050]">Open</button>
+              <button type="button" onClick={() => router.push('/tasks')} className="text-[11px] font-semibold text-[#f0a050] shrink-0">Open</button>
             </div>
             {loading && tasks.length === 0 ? (
-              <p className="px-4 py-4 text-[11px] text-[#333]">Loading…</p>
+              <div className="px-4 py-3 space-y-3 animate-pulse">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-3 bg-[#1a1a1a] rounded w-4/5" />
+                ))}
+              </div>
             ) : tasks.length === 0 ? (
-              <p className="px-4 py-4 text-[11px] text-[#333]">No open tasks</p>
+              <div className="px-4 py-8 text-center">
+                <p className="text-sm text-[#888]">No open tasks</p>
+                <p className="text-[11px] text-[#555] mt-1">You&apos;re all caught up.</p>
+              </div>
             ) : (
               <div className="divide-y divide-[#141414]">
                 {tasks.map((task) => (
-                  <div key={task.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <div key={task.id} className="flex items-center gap-3 px-4 py-3 min-w-0">
                     <div className="w-4 h-4 rounded-full border border-[#2a2a2a] flex-shrink-0" />
-                    <p className="text-[13px] text-[#ccc] truncate">{task.title}</p>
+                    <p className="text-[13px] text-[#ccc] truncate min-w-0">{task.title}</p>
                   </div>
                 ))}
               </div>

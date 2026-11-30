@@ -20,7 +20,14 @@ const RANGES = ['1M', '3M', '6M', '1Y', 'All'] as const;
 type Range = (typeof RANGES)[number];
 
 function fmt(n: number) {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Math.abs(Number(n) || 0));
+  const value = Number(n);
+  if (!Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
 
 function addMonths(iso: string, delta: number): string {
@@ -95,7 +102,7 @@ export function NetWorthTrend({
 
   return (
     <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4">
-      <div className="flex items-center justify-between mb-3 gap-2">
+      <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
         <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Net Worth Trend</p>
         <div className="flex gap-1">
           {RANGES.map((item) => (
@@ -130,21 +137,21 @@ export function NetWorthTrend({
               return <circle key={p.date} cx={point.x} cy={point.y} r="3.5" fill="#111" stroke="#f0a050" strokeWidth="2" />;
             })}
           </svg>
-          <div className="flex justify-between text-[10px] text-[#555] font-mono mt-1">
-            <span>{fmt(min)}</span>
-            <span>{fmt(max)}</span>
+          <div className="flex justify-between gap-2 text-[10px] text-[#555] font-mono mt-1 min-w-0">
+            <span className="truncate">{fmt(min)}</span>
+            <span className="truncate text-right">{fmt(max)}</span>
           </div>
-          <div className="flex justify-between text-[10px] text-[#444] mt-1">
-            <span>{shortDate(first.date)}</span>
+          <div className="flex justify-between items-center gap-2 text-[10px] text-[#555] mt-1 min-w-0">
+            <span className="shrink-0">{shortDate(first.date)}</span>
             {shown.length > 1 && (
-              <span className={`font-mono ${delta >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(delta)}</span>
+              <span className={`font-mono truncate ${delta >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{delta > 0 ? '+' : ''}{fmt(delta)}</span>
             )}
-            <span>{shortDate(last.date)}</span>
+            <span className="shrink-0">{shortDate(last.date)}</span>
           </div>
         </>
       )}
 
-      <div className="flex items-center gap-4 text-[10px] text-[#555] mt-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-[#555] mt-3">
         <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#f0a050]" /><span>Sheet net worth</span></div>
         {hasMahlon && (
           <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#22c55e]" /><span>Mahlon only</span></div>
@@ -189,13 +196,13 @@ export function MonthlyFlowTrend({ months }: { months: FlowMonth[] }) {
               <p className="text-[9px] font-mono text-[#22c55e] leading-tight truncate">{fmt(m.income)}</p>
               <p className="text-[9px] font-mono text-[#ef4444] leading-tight truncate">{fmt(m.expenses)}</p>
               <p className={`text-[9px] font-mono leading-tight ${rateColor}`}>
-                {rate == null ? '—' : `${Math.abs(rate).toFixed(1)}%`}
+                {rate == null ? '—' : `${rate.toFixed(1)}%`}
               </p>
             </div>
           );
         })}
       </div>
-      <div className="flex items-center gap-4 text-[10px] text-[#555] mt-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-[#555] mt-3">
         <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#22c55e]" /><span>Income</span></div>
         <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#ef4444]" /><span>Spending</span></div>
         <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#888]" /><span>Savings rate</span></div>
