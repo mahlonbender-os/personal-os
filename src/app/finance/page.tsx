@@ -161,7 +161,14 @@ const CATEGORIES_LIST = [
 function catColor(cat: string) { return CATEGORY_COLORS[cat] || '#94a3b8'; }
 
 function fmt(n: number) {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Math.abs(n));
+  const value = Number(n);
+  if (!Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
 
 function fmtDate(s: string) {
@@ -435,16 +442,15 @@ function OverviewTab({ onRefresh, onRefreshDone, onNavigateRow }: { onRefresh: n
   return (
     <div className="space-y-4 animate-fadeIn">
       <div className="w-full text-left active:opacity-70 transition-opacity cursor-pointer" onClick={() => onNavigateRow('networth')}>
-        <Card className="p-5">
+        <Card className="p-4">
           <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-1">Net Worth</p>
-          <p className="text-[32px] font-extrabold text-white leading-none font-display">
+          <p className="text-[clamp(1.5rem,8vw,2rem)] font-extrabold text-white leading-none font-display tracking-tight break-words">
             {netWorth ? fmt(netWorth.netWorth) : '—'}
           </p>
           {netWorth?.asOf && <p className="text-[10px] text-[#555] mt-1 font-mono">as of {netWorth.asOf}</p>}
           {netWorth && (
-            <div className="flex gap-4 mt-2 text-[11px] text-[#555] font-mono">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] font-mono">
               <span className="text-[#22c55e]">Assets {fmt(netWorth.totalAssets)}</span>
-              <span>·</span>
               <span className="text-[#ef4444]">Liabilities {fmt(netWorth.totalLiabilities)}</span>
             </div>
           )}
@@ -464,23 +470,23 @@ function OverviewTab({ onRefresh, onRefreshDone, onNavigateRow }: { onRefresh: n
         <div className="w-full text-left active:opacity-70 transition-opacity cursor-pointer" onClick={() => onNavigateRow('budget')}>
           <Card className="p-4">
             <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-3">This Month</p>
-            <div className="grid grid-cols-4 gap-2 text-center">
-              <div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0">
                 <p className="text-[10px] text-[#444] mb-0.5">Income</p>
-                <p className="text-sm font-bold text-[#22c55e] font-mono">{fmt(cashFlow.income)}</p>
+                <p className="text-sm font-bold text-[#22c55e] font-mono leading-tight break-words">{fmt(cashFlow.income)}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] text-[#444] mb-0.5">Spending</p>
-                <p className="text-sm font-bold text-[#ef4444] font-mono">{fmt(cashFlow.expenses)}</p>
+                <p className="text-sm font-bold text-[#ef4444] font-mono leading-tight break-words">{fmt(cashFlow.expenses)}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] text-[#444] mb-0.5">Net</p>
-                <p className={`text-sm font-bold font-mono ${cashFlow.net >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(Math.abs(cashFlow.net))}</p>
+                <p className={`text-sm font-bold font-mono leading-tight break-words ${cashFlow.net >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(cashFlow.net)}</p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] text-[#444] mb-0.5">Saved</p>
-                <p className={`text-sm font-bold font-mono ${cashFlow.savingsRate == null ? 'text-[#555]' : cashFlow.savingsRate >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                  {cashFlow.savingsRate == null ? '—' : `${Math.abs(cashFlow.savingsRate).toFixed(1)}%`}
+                <p className={`text-sm font-bold font-mono leading-tight ${cashFlow.savingsRate == null ? 'text-[#555]' : cashFlow.savingsRate >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
+                  {cashFlow.savingsRate == null ? '—' : `${cashFlow.savingsRate.toFixed(1)}%`}
                 </p>
               </div>
             </div>
@@ -544,7 +550,10 @@ function OverviewTab({ onRefresh, onRefreshDone, onNavigateRow }: { onRefresh: n
           <p className="text-[9px] text-[#f0a050]">See all →</p>
         </div>
         {recentTx.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[11px] text-[#333]">Pull down to sync latest data</p>
+          <div className="px-4 py-8 text-center">
+            <p className="text-sm text-[#888]">No recent transactions</p>
+            <p className="text-[11px] text-[#555] mt-1">Pull down to refresh.</p>
+          </div>
         ) : (
           <div className="divide-y divide-[#141414]">
             {recentTx.map(tx => (
@@ -552,7 +561,7 @@ function OverviewTab({ onRefresh, onRefreshDone, onNavigateRow }: { onRefresh: n
                 <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor(tx.category) }} />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-[#e0e0e0] truncate">{tx.merchant}</p>
-                  <p className="text-[10px] text-[#444]">{tx.category} · {fmtDate(tx.date)}</p>
+                  <p className="text-[10px] text-[#555] truncate">{tx.category} · {fmtDate(tx.date)}</p>
                 </div>
                 <p className={`text-sm font-semibold flex-shrink-0 font-mono ${txColor(tx)}`}>{fmt(tx.amount)}</p>
               </div>
@@ -621,6 +630,21 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
   const reload = useCallback((fresh: boolean, stillCurrent?: () => boolean) => load(undefined, fresh, stillCurrent), [load]);
   useFinanceReload(onRefresh, onRefreshDone, reload);
 
+  if (loading && !selectedMonth) {
+    return (
+      <div className="space-y-4">
+        <Card className="p-4 animate-pulse space-y-3">
+          <div className="h-3 w-24 bg-[#1a1a1a] rounded" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-12 bg-[#1a1a1a] rounded" />
+            <div className="h-12 bg-[#1a1a1a] rounded" />
+          </div>
+        </Card>
+        <div className="flex justify-center py-6"><Spinner /></div>
+      </div>
+    );
+  }
+
   const incomeItems = items.filter(i => i.section === 'income');
   const essentialItems = items.filter(i => i.section === 'essentials');
   const discretionaryItems = items.filter(i => i.section === 'discretionary');
@@ -663,9 +687,9 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
     const pct = totalBudget > 0 ? Math.min(Math.round((totalActual / totalBudget) * 100), 100) : 0;
     return (
       <div>
-        <div className="flex items-baseline justify-between mb-2 px-1">
-          <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest">{title}</p>
-          <p className="text-[10px] text-[#444] font-mono">{fmt(totalActual)} / {fmt(totalBudget)}</p>
+        <div className="flex items-baseline justify-between gap-3 mb-2 px-1">
+          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest shrink-0">{title}</p>
+          <p className="text-[10px] text-[#555] font-mono text-right truncate">{fmt(totalActual)} / {fmt(totalBudget)}</p>
         </div>
         <Card className="overflow-hidden">
           {rows.map((item, idx) => (
@@ -675,8 +699,9 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
                   <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor(item.category) }} />
                   <p className="text-sm font-medium text-[#e0e0e0] truncate">{item.category}</p>
                 </div>
-                <p className="text-sm font-semibold text-[#ccc] font-mono flex-shrink-0 ml-2">
-                  {fmt(item.actual)}<span className="text-[10px] text-[#444] font-normal"> / {fmt(item.budget)}</span>
+                <p className="text-[12px] font-semibold text-[#ccc] font-mono shrink-0 ml-2 text-right leading-tight">
+                  {fmt(item.actual)}
+                  <span className="block text-[10px] text-[#555] font-normal">of {fmt(item.budget)}</span>
                 </p>
               </div>
               <div className="h-[3px] bg-[#1a1a1a] rounded-full overflow-hidden">
@@ -713,26 +738,26 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
             {availableMonths.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>
         </div>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="min-w-0">
             <p className="text-[10px] text-[#444] mb-0.5">Income</p>
-            <p className="text-sm font-bold text-[#22c55e] font-mono">{fmt(totalIncomeActual)}</p>
-            <p className="text-[9px] text-[#333] font-mono">/ {fmt(totalIncomeBudget)}</p>
+            <p className="text-sm font-bold text-[#22c55e] font-mono leading-tight break-words">{fmt(totalIncomeActual)}</p>
+            <p className="text-[10px] text-[#555] font-mono break-words">of {fmt(totalIncomeBudget)}</p>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] text-[#444] mb-0.5">Expenses</p>
-            <p className="text-sm font-bold text-[#ef4444] font-mono">{fmt(totalExpenseActual)}</p>
-            <p className="text-[9px] text-[#333] font-mono">/ {fmt(totalExpenseBudget)}</p>
+            <p className="text-sm font-bold text-[#ef4444] font-mono leading-tight break-words">{fmt(totalExpenseActual)}</p>
+            <p className="text-[10px] text-[#555] font-mono break-words">of {fmt(totalExpenseBudget)}</p>
           </div>
-          <div>
+          <div className="min-w-0 col-span-2">
             <p className="text-[10px] text-[#444] mb-0.5">Cash Flow</p>
-            <p className={`text-sm font-bold font-mono ${actualCashFlow >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(Math.abs(actualCashFlow))}</p>
-            <p className="text-[9px] text-[#333] font-mono">/ {fmt(Math.abs(projectedCashFlow))}</p>
+            <p className={`text-sm font-bold font-mono leading-tight break-words ${actualCashFlow >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(actualCashFlow)}</p>
+            <p className="text-[10px] text-[#555] font-mono break-words">of {fmt(projectedCashFlow)}</p>
           </div>
         </div>
         {savingsRate != null && (
           <p className={`text-[11px] font-mono mt-3 ${savingsRate >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-            Savings rate {Math.abs(savingsRate).toFixed(1)}%
+            Savings rate {savingsRate.toFixed(1)}%
           </p>
         )}
         {breeSpending > 0 && (
@@ -807,18 +832,21 @@ function TransactionsTab({ onRefresh, onRefreshDone, searchQuery, selectedCatego
         {loading ? (
           <div className="flex justify-center py-12"><Spinner /></div>
         ) : filtered.length === 0 ? (
-          <div className="text-center py-12 text-[#333] text-sm">{mine.length === 0 ? 'Pull down to sync data' : 'No results'}</div>
+          <div className="text-center py-12">
+            <p className="text-sm text-[#888]">{mine.length === 0 ? 'No transactions yet' : 'Nothing matches that search'}</p>
+            <p className="text-[11px] text-[#555] mt-1">{mine.length === 0 ? 'Pull down to refresh.' : 'Try a different name or category.'}</p>
+          </div>
         ) : (
           sortedMonths.map(monthKey => {
             const monthTxs = grouped[monthKey];
             const total = monthTotal(monthTxs);
             return (
               <div key={monthKey}>
-                <div className="flex justify-between items-baseline mb-2 px-1">
-                  <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest">{monthLabel(monthKey)}</p>
-                  <div className="flex items-center gap-2">
-                    <p className="text-[10px] text-[#333]">{monthTxs.length} tx</p>
-                    <p className={`text-[10px] font-semibold font-mono ${total >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(Math.abs(total))}</p>
+                <div className="flex justify-between items-baseline gap-3 mb-2 px-1">
+                  <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest truncate">{monthLabel(monthKey)}</p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <p className="text-[10px] text-[#555]">{monthTxs.length} tx</p>
+                    <p className={`text-[10px] font-semibold font-mono ${total >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(total)}</p>
                   </div>
                 </div>
                 <Card className="overflow-hidden">
@@ -848,9 +876,9 @@ function TransactionsTab({ onRefresh, onRefreshDone, searchQuery, selectedCatego
         )}
         {breeTx.length > 0 && (
           <div>
-            <div className="flex justify-between items-baseline mb-2 px-1">
-              <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest">Bree, excluded from spending</p>
-              <p className="text-[10px] text-[#333]">{breeTx.length}</p>
+            <div className="flex justify-between items-baseline gap-3 mb-2 px-1">
+              <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest truncate">Bree, excluded from spending</p>
+              <p className="text-[10px] text-[#555] shrink-0">{breeTx.length}</p>
             </div>
             <Card className="overflow-hidden">
               {breeTx.slice(0, 12).map((tx, idx) => (
@@ -904,38 +932,55 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
 
   function BillRow({ bill, idx, total }: { bill: Bill; idx: number; total: number }) {
     return (
-      <div className={`flex items-center px-4 py-3 gap-3 ${idx !== total - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
-        <div className="w-12 flex-shrink-0 text-center">
+      <div className={`flex items-center px-4 py-3 gap-3 min-w-0 ${idx !== total - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
+        <div className="w-12 shrink-0 text-center">
           <span className="text-[11px] font-bold text-[#555]">{bill.due_date ? fmtDate(bill.due_date) : ''}</span>
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-[#e0e0e0]">{bill.name}</p>
-          <p className="text-[10px] text-[#444]">{bill.payment_account || bill.category}</p>
+          <p className="text-sm font-medium text-[#e0e0e0] truncate">{bill.name}</p>
+          <p className="text-[10px] text-[#555] truncate">{bill.payment_account || bill.category}</p>
         </div>
-        <div className="text-right flex-shrink-0">
+        <div className="text-right shrink-0 max-w-[46%]">
           <p className="text-sm font-semibold text-[#f0a050] font-mono">{billAmountLabel(bill)}</p>
           {bill.auto_amount && bill.auto_updated ? (
-            <p className="text-[10px] text-[#444] mt-0.5 whitespace-nowrap">auto · updated {formatEasternMonthDay(bill.auto_updated)}</p>
+            <p className="text-[10px] text-[#555] mt-0.5 leading-tight">auto · updated {formatEasternMonthDay(bill.auto_updated)}</p>
           ) : null}
         </div>
       </div>
     );
   }
 
+  if (loading && bills.length === 0) {
+    return (
+      <div className="space-y-4">
+        <Card className="p-4 animate-pulse space-y-2">
+          <div className="h-3 w-32 bg-[#1a1a1a] rounded" />
+          <div className="h-8 w-36 bg-[#1a1a1a] rounded" />
+        </Card>
+        <div className="flex justify-center py-6"><Spinner /></div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 animate-fadeIn">
-      <Card className="p-4">
-        <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-1">Upcoming Bills Total</p>
-        <p className="text-2xl font-bold text-white font-mono">{fmt(totalMonthly)}</p>
-        <p className="text-[10px] text-[#444] mt-0.5">{bills.length} unpaid bills</p>
-      </Card>
+      {bills.length > 0 && (
+        <Card className="p-4">
+          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-1">Upcoming Bills Total</p>
+          <p className="text-2xl font-bold text-white font-mono tracking-tight break-words">{fmt(totalMonthly)}</p>
+          <p className="text-[10px] text-[#555] mt-0.5">{bills.length} unpaid bill{bills.length === 1 ? '' : 's'}</p>
+        </Card>
+      )}
       {loading ? <div className="flex justify-center py-8"><Spinner /></div> : bills.length === 0 ? (
-        <div className="text-center py-10 text-[#333] text-sm">No upcoming bills — pull down to sync</div>
+        <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] px-4 py-8 text-center">
+          <p className="text-sm text-[#888]">No upcoming bills</p>
+          <p className="text-[11px] text-[#555] mt-1">Pull down to refresh.</p>
+        </div>
       ) : (
         <>
           {dueSoon.length > 0 && (
             <div>
-              <p className="text-[10px] font-bold text-[#f0a050] uppercase tracking-widest mb-2 px-1">Due Within 7 Days</p>
+              <p className="text-[10px] font-semibold text-[#f0a050] uppercase tracking-widest mb-2 px-1">Due Within 7 Days</p>
               <Card className="overflow-hidden border-[#f0a050]/20">
                 {dueSoon.map((bill, idx) => <BillRow key={bill.id} bill={bill} idx={idx} total={dueSoon.length} />)}
               </Card>
@@ -943,7 +988,7 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
           )}
           {dueLater.length > 0 && (
             <div>
-              <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2 px-1">Coming Up</p>
+              <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2 px-1">Coming Up</p>
               <Card className="overflow-hidden">
                 {dueLater.map((bill, idx) => <BillRow key={bill.id} bill={bill} idx={idx} total={dueLater.length} />)}
               </Card>
@@ -953,7 +998,7 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
       )}
       {breeBills.length > 0 && (
         <div>
-          <p className="text-[10px] font-bold text-[#444] uppercase tracking-widest mb-2 px-1">Bree, not in your bills</p>
+          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2 px-1">Bree, not in your bills</p>
           <Card className="overflow-hidden">
             {breeBills.map((bill, idx) => <BillRow key={bill.id} bill={bill} idx={idx} total={breeBills.length} />)}
           </Card>
@@ -1223,7 +1268,7 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
                 <div>
                   <p className="text-[9px] text-[#444] mb-0.5">Net</p>
                   <p className={`text-sm font-bold font-mono ${activity.income - activity.expenses >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                    {fmt(Math.abs(activity.income - activity.expenses))}
+                    {fmt(activity.income - activity.expenses)}
                   </p>
                 </div>
               )}
@@ -1266,9 +1311,9 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
 
   return (
     <div className="space-y-4 animate-fadeIn">
-      <div className="rounded-2xl bg-gradient-to-br from-[#1a1000] to-[#111] border border-[#f0a050]/20 p-5">
+      <div className="rounded-2xl bg-gradient-to-br from-[#1a1000] to-[#111] border border-[#f0a050]/20 p-4">
         <p className="text-[#f0a050]/60 text-sm mb-1">Net Worth</p>
-        <p className="text-4xl font-bold text-white font-display tracking-tight">{fmt(data.netWorth)}</p>
+        <p className="text-[clamp(1.6rem,8vw,2.25rem)] font-bold text-white font-display tracking-tight break-words">{fmt(data.netWorth)}</p>
         {data.asOf && <p className="text-[10px] text-[#555] mt-1 font-mono">as of {data.asOf}</p>}
         {isFiniteNumber(data.mahlonNetWorth) && (
           <div className="mt-3">
@@ -1372,7 +1417,7 @@ function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
   return (
     <>
       <div className="space-y-4 animate-fadeIn">
-        <Card className="p-5 text-center">
+        <Card className="p-4 text-center">
           {latestScore ? (
             <>
               <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2">Credit Score</p>
@@ -1380,14 +1425,17 @@ function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
                 {latestScore.score}
               </p>
               <p className="text-sm font-semibold mt-1" style={{ color: scoreColor(latestScore.score) }}>{scoreLabel(latestScore.score)}</p>
-              <div className="flex justify-center gap-2 mt-2 text-[10px] text-[#444]">
+              <div className="flex flex-wrap justify-center gap-x-2 gap-y-1 mt-2 text-[10px] text-[#555]">
                 <span>{latestScore.bureau}</span><span>·</span>
                 <span>{fmtDate(latestScore.score_date)}</span>
                 {latestScore.source && <><span>·</span><span>{latestScore.source}</span></>}
               </div>
             </>
           ) : (
-            <p className="text-[#333] text-sm py-6">No scores logged yet — tap Log Score to start tracking</p>
+            <div className="py-6">
+              <p className="text-sm text-[#888]">No scores yet</p>
+              <p className="text-[11px] text-[#555] mt-1">Tap Log Score to start tracking.</p>
+            </div>
           )}
         </Card>
 
@@ -1422,8 +1470,8 @@ function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
                     <div className="h-[3px] bg-[#1a1a1a] rounded-full overflow-hidden">
                       <div className={`h-full rounded-full ${utilHigh ? 'bg-[#ef4444]' : 'bg-[#22c55e]'}`} style={{ width: `${Math.min(util, 100)}%` }} />
                     </div>
-                    <div className="flex justify-between mt-1 text-[9px] text-[#444]">
-                      <span>{fmt(bal)} used</span><span>{fmt(lim)} limit</span>
+                    <div className="flex justify-between gap-2 mt-1 text-[10px] text-[#555] min-w-0">
+                      <span className="truncate">{fmt(bal)} used</span><span className="truncate text-right">{fmt(lim)} limit</span>
                     </div>
                   </div>
                 );
@@ -1501,8 +1549,8 @@ function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
       {summary && (
         <Card className="p-4">
           <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Members 1st HELOC</p>
-          <p className="text-2xl font-bold text-[#ef4444] font-mono mt-1">{fmt(summary.balance)}</p>
-          <p className="text-[10px] text-[#555] mt-1 font-mono">
+          <p className="text-2xl font-bold text-[#ef4444] font-mono mt-1 tracking-tight break-words">{fmt(summary.balance)}</p>
+          <p className="text-[10px] text-[#555] mt-1 font-mono break-words">
             {summary.apr != null ? `${summary.apr.toFixed(2)}% APR` : 'APR unavailable'}
             {summary.creditLimit ? ` · limit ${fmt(summary.creditLimit)}` : ''}
             {summary.asOf ? ` · ${summary.asOf}` : ''}
@@ -1523,9 +1571,9 @@ function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
       <HELOCInterestShield refreshToken={onRefresh} />
 
       {transactions.length === 0 ? (
-        <div className="text-center py-12 text-[#333] text-sm">
-          <p>No HELOC transactions yet.</p>
-          <p className="text-[11px] mt-1">Pull down to sync your latest data.</p>
+        <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] px-4 py-8 text-center">
+          <p className="text-sm text-[#888]">No HELOC transactions yet</p>
+          <p className="text-[11px] text-[#555] mt-1">Pull down to refresh.</p>
         </div>
       ) : (
         <div>
@@ -1803,7 +1851,7 @@ function FinancePageInner() {
 
       {/* Tab content */}
       <div className="flex-1 overflow-hidden relative bg-black">
-        <div className="h-full overflow-y-auto overscroll-contain px-4 pt-4 pb-24 scrollbar-hide">
+        <div className="h-full overflow-y-auto overflow-x-hidden overscroll-contain px-4 pt-4 pb-24 scrollbar-hide">
           <PullToRefresh onRefresh={handleRefresh}>
             {activeTab === 'overview' && <OverviewTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} onNavigateRow={id => setActiveTab(id)} />}
             {activeTab === 'budget' && <BudgetTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
