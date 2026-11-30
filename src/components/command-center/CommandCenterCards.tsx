@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import PullToRefresh from '@/components/PullToRefresh';
 import NewsCard from '@/components/command-center/NewsCard';
 import Modal from '@/components/Modal';
@@ -167,6 +168,7 @@ function FuelModal({onClose, onSaved}: {onClose:()=>void; onSaved:()=>void}) {
 // ─── Health Card ──────────────────────────────────────────────────────────────
 
 function HealthCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
+  const router = useRouter();
   const [data,setData]=useState<any>(null);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
@@ -202,7 +204,7 @@ function HealthCard({ refreshCount, onDone }: { refreshCount: number; onDone: (e
     );
   }
   return (
-    <div onClick={()=>{window.location.href='/health';}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer">
+    <div onClick={()=>{router.push('/health')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2"><span className="text-sm">❤️</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Today's Activity</span></div>
         {dateStr&&<span className="text-[9px] text-[#333] bg-[#1a1a1a] px-2 py-0.5 rounded-full">{dateStr}</span>}
@@ -233,6 +235,7 @@ function HealthCard({ refreshCount, onDone }: { refreshCount: number; onDone: (e
 // ─── Finance Row ──────────────────────────────────────────────────────────────
 
 function FinanceRow({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
+  const router = useRouter();
   const [cf,setCf]=useState<any>(null); const [bills,setBills]=useState<any[]>([]);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
@@ -279,11 +282,11 @@ function FinanceRow({ refreshCount, onDone }: { refreshCount: number; onDone: (e
   }
   return (
     <div className="grid grid-cols-2 gap-3">
-      <div onClick={()=>{window.location.href='/finance?tab=budget';}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer min-w-0">
+      <div onClick={()=>{router.push('/finance?tab=budget')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer min-w-0">
         <div className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2">Cash Flow</div>
         {cf?(<div className="space-y-1.5">{[{label:'Income',val:cf.income,color:'text-[#22c55e]'},{label:'Expenses',val:cf.expenses,color:'text-[#ef4444]'},{label:'Net',val:cf.net,color:cf.net>=0?'text-[#22c55e]':'text-[#ef4444]'}].map(({label,val,color})=>(<div key={label}><div className="flex justify-between items-center gap-2 min-w-0"><span className="text-[10px] text-[#555] shrink-0">{label}</span><span className={`text-[11px] font-bold font-mono truncate ${color}`}>{fmt(val)}</span></div>{label!=='Net'&&<div className="h-px bg-[#1a1a1a] mt-1.5"/>}</div>))}</div>):(<p className="text-[11px] text-[#555] pt-1">No cash flow this month</p>)}
       </div>
-      <div onClick={()=>{window.location.href='/finance?tab=bills';}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer min-w-0">
+      <div onClick={()=>{router.push('/finance?tab=bills')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer min-w-0">
         <div className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2">Bills Due</div>
         {dueSoon.length===0?(
           <p className="text-[11px] text-[#555] leading-snug">Nothing due in the next 7 days</p>
@@ -302,6 +305,7 @@ function FinanceRow({ refreshCount, onDone }: { refreshCount: number; onDone: (e
 // ─── Investments Card ─────────────────────────────────────────────────────────
 
 function InvestmentsCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
+  const router = useRouter();
   const [data,setData]=useState<any>(null); const [loading,setLoading]=useState(true);
   useEffect(()=>{
     let active = true;
@@ -315,7 +319,7 @@ function InvestmentsCard({ refreshCount, onDone }: { refreshCount: number; onDon
   },[refreshCount, onDone]);
   const totalValue=data?.totalValue??0; const dailyChange=data?.dailyChange??null; const dailyChangePct=data?.dailyChangePct??null; const totalGain=data?.totalGain??null; const totalGainPct=data?.totalGainPct??null; const accounts:any[]=data?.accounts??[]; const hasPrices=data?.hasPrices??false;
   return (
-    <div onClick={()=>{window.location.href='/investments';}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer">
+    <div onClick={()=>{router.push('/investments')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer">
       <div className="flex items-start justify-between gap-2 mb-2">
         <div className="flex items-center gap-2 min-w-0"><span className="text-sm">📈</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Investments</span></div>
         {hasPrices&&dailyChange!==null&&<span className={`text-[10px] font-semibold font-mono shrink-0 ${dailyChange>=0?'text-[#22c55e]':'text-[#ef4444]'}`}>{dailyChange>=0?'+':''}{fmt(dailyChange)} today</span>}
@@ -337,6 +341,7 @@ function InvestmentsCard({ refreshCount, onDone }: { refreshCount: number; onDon
 // ─── Calendar Card ────────────────────────────────────────────────────────────
 
 function CalendarCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
+  const router = useRouter();
   const [events,setEvents]=useState<any[]>([]);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
@@ -352,7 +357,7 @@ function CalendarCard({ refreshCount, onDone }: { refreshCount: number; onDone: 
   function fmtEvt(e:any){const d=new Date(e.start),now=new Date();now.setHours(0,0,0,0);const diff=Math.floor((d.getTime()-now.getTime())/86400000);const pre=diff===0?'Today':diff===1?'Tomorrow':d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});return e.allDay?pre:`${pre} · ${d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}`;}
   return (
     <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] overflow-hidden">
-      <div onClick={()=>{window.location.href='/calendar';}} className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#1a1a1a] active:bg-[#161616] cursor-pointer"><div className="flex items-center gap-2 min-w-0"><span className="text-sm">📅</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Calendar</span></div><span className="text-[10px] text-[#f0a050] shrink-0">7 days →</span></div>
+      <div onClick={()=>{router.push('/calendar')}} className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#1a1a1a] active:bg-[#161616] cursor-pointer"><div className="flex items-center gap-2 min-w-0"><span className="text-sm">📅</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Calendar</span></div><span className="text-[10px] text-[#f0a050] shrink-0">7 days →</span></div>
       {!ready?<div className="px-4 py-3 space-y-3 animate-pulse">{[0,1,2].map(i=><div key={i} className="h-3 bg-[#1a1a1a] rounded w-3/4"/>)}</div>:events.length===0?<div className="px-4 py-8 text-center"><p className="text-sm text-[#888]">Nothing coming up</p><p className="text-[11px] text-[#555] mt-1">The next 7 days are clear.</p></div>:<div className="divide-y divide-[#141414]">{events.map((e,i)=>(<div key={i} className="flex items-center px-4 py-3 gap-3"><div className="w-2 h-2 rounded-full flex-shrink-0" style={{background:e.color||'#818cf8'}}/><div className="flex-1 min-w-0"><div className="text-[13px] font-medium text-[#ccc] truncate">{e.title}</div><div className="text-[10px] text-[#555] mt-0.5 truncate">{fmtEvt(e)}</div></div></div>))}</div>}
     </div>
   );
@@ -361,6 +366,7 @@ function CalendarCard({ refreshCount, onDone }: { refreshCount: number; onDone: 
 // ─── Tasks Card ───────────────────────────────────────────────────────────────
 
 function TasksCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
+  const router = useRouter();
   const [tasks,setTasks]=useState<any[]>([]);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
@@ -381,7 +387,7 @@ function TasksCard({ refreshCount, onDone }: { refreshCount: number; onDone: (ep
   },[refreshCount, onDone]);
   return (
     <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] overflow-hidden">
-      <div onClick={()=>{window.location.href='/tasks';}} className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#1a1a1a] active:bg-[#161616] cursor-pointer"><div className="flex items-center gap-2 min-w-0"><span className="text-sm">☑</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Tasks</span></div><span className="text-[10px] text-[#f0a050] shrink-0">{ready?`${tasks.length} pending →`:'…'}</span></div>
+      <div onClick={()=>{router.push('/tasks')}} className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#1a1a1a] active:bg-[#161616] cursor-pointer"><div className="flex items-center gap-2 min-w-0"><span className="text-sm">☑</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Tasks</span></div><span className="text-[10px] text-[#f0a050] shrink-0">{ready?`${tasks.length} pending →`:'…'}</span></div>
       {!ready?<div className="px-4 py-3 space-y-3 animate-pulse">{[0,1,2].map(i=><div key={i} className="h-3 bg-[#1a1a1a] rounded w-4/5"/>)}</div>:tasks.length===0?<div className="px-4 py-8 text-center"><p className="text-sm text-[#888]">No open tasks</p><p className="text-[11px] text-[#555] mt-1">You&apos;re all caught up.</p></div>:<div className="divide-y divide-[#141414]">{tasks.map((t,i)=>(<div key={i} className="flex items-center px-4 py-3 gap-3 min-w-0"><div className="w-4 h-4 rounded-full border border-[#2a2a2a] flex-shrink-0"/><span className="text-[13px] text-[#ccc] truncate min-w-0">{t.title}</span></div>))}</div>}
     </div>
   );
@@ -390,6 +396,7 @@ function TasksCard({ refreshCount, onDone }: { refreshCount: number; onDone: (ep
 // ─── Vehicle Card ─────────────────────────────────────────────────────────────
 
 function VehicleCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
+  const router = useRouter();
   const [vehicle,setVehicle]=useState<any>(null); const [lastService,setLastService]=useState<any>(null);
   const [ready,setReady]=useState(false);
   useEffect(()=>{
@@ -416,7 +423,7 @@ function VehicleCard({ refreshCount, onDone }: { refreshCount: number; onDone: (
     );
   }
   return (
-    <div onClick={()=>{window.location.href='/vehicle';}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer">
+    <div onClick={()=>{router.push('/vehicle')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer">
       <div className="flex items-center gap-2 mb-3 min-w-0"><span className="text-sm shrink-0">🚗</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest shrink-0">Vehicle</span>{vehicle?.year&&<span className="text-[10px] text-[#555] ml-auto truncate">{vehicle.year} {vehicle.make} {vehicle.model}</span>}</div>
       <div className="space-y-2">
         <div className="flex justify-between items-center"><span className="text-[11px] text-[#555]">Inspection</span><span className="text-[11px] font-bold font-mono" style={{color:dueDateColor(daysUntil(vehicle?.inspection_expires))}}>{dLabel(vehicle?.inspection_expires)}</span></div>
@@ -431,6 +438,7 @@ function VehicleCard({ refreshCount, onDone }: { refreshCount: number; onDone: (
 // ─── Weather Widget ───────────────────────────────────────────────────────────
 
 function WeatherWidget({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
+  const router = useRouter();
   const [weather,setWeather]=useState<{temp:number;icon:string}|null>(null);
   useEffect(()=>{
     let active = true;
@@ -448,7 +456,7 @@ function WeatherWidget({ refreshCount, onDone }: { refreshCount: number; onDone:
     return () => { active = false; window.clearTimeout(timer); };
   },[refreshCount, onDone]);
   if(!weather)return<div className="rounded-full bg-[#111] border border-[#1a1a1a] px-3 py-1.5 text-[11px] text-[#333]">—°</div>;
-  return<div onClick={()=>{window.location.href='/weather';}} className="rounded-full bg-[#111] border border-[#1a1a1a] px-3 py-1.5 flex items-center gap-1.5 active:opacity-70 transition-opacity cursor-pointer"><span className="text-sm">{weather.icon}</span><span className="text-[12px] font-semibold text-[#888]">{weather.temp}°</span></div>;
+  return<div onClick={()=>{router.push('/weather')}} className="rounded-full bg-[#111] border border-[#1a1a1a] px-3 py-1.5 flex items-center gap-1.5 active:opacity-70 transition-opacity cursor-pointer"><span className="text-sm">{weather.icon}</span><span className="text-[12px] font-semibold text-[#888]">{weather.temp}°</span></div>;
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────

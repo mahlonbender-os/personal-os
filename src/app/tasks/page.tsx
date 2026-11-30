@@ -3,11 +3,10 @@
 import PullToRefresh from '@/components/PullToRefresh';
 import { freshFetch } from '@/lib/freshFetch';
 import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
 import EditTaskModal from '@/components/EditTaskModal';
 import Modal from '@/components/Modal';
 import {
-  ArrowLeft, Check, ChevronDown,
+  Check, ChevronDown,
   X, Clock, Eye, EyeOff, List, CheckSquare, Plus
 } from 'lucide-react';
 
@@ -42,7 +41,6 @@ function formatDue(iso: string): { label: string; urgent: boolean; overdue: bool
 }
 
 export default function TasksPage() {
-  const router = useRouter();
   const [lists, setLists] = useState<TaskList[]>([]);
   const [activeListId, setActiveListId] = useState<string | null>(null);
   const [tasks, setTasks] = useState<GoogleTask[]>([]);
@@ -144,10 +142,6 @@ export default function TasksPage() {
           {/* Sticky Header Row */}
           <div className="sticky top-0 z-30 bg-black border-b border-[#1a1a1a]">
             <div className="flex items-center gap-2 px-4 pt-14 pb-3">
-              <button onClick={() => router.push('/more')} className="p-2 -ml-2 rounded-full text-[#555] active:text-[#f0a050]">
-                <ArrowLeft className="w-5 h-5" />
-              </button>
-              
               <button
                 onClick={() => setShowListPicker(!showListPicker)}
                 className="flex items-center gap-1.5 flex-1 min-w-0 text-left outline-none"

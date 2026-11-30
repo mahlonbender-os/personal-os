@@ -15,13 +15,13 @@ export const metadata: Metadata = {
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'default',
+    statusBarStyle: 'black-translucent',
     title: 'Personal OS',
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#ffffff',
+  themeColor: '#000000',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -35,10 +35,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${dmSans.variable} ${syne.variable} ${plex.variable}`}>
-      <body className={`${inter.className} bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100`}>
+    <html lang="en" className={`${dmSans.variable} ${syne.variable} ${plex.variable} bg-black`}>
+      <body className={`${inter.className} bg-black text-white`}>
         <Providers>
-          <main className="min-h-screen pb-24">
+          <main className="min-h-screen">
             {children}
           </main>
           <BottomNav />

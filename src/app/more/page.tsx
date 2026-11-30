@@ -36,12 +36,6 @@ const GROUPS = [
       { label: 'Weather', href: '/weather', icon: '🌤️' },
     ],
   },
-  {
-    label: 'System',
-    items: [
-      { label: 'Settings', href: '/settings', icon: '⚙️' },
-    ],
-  },
 ];
 
 export default function MorePage() {
@@ -50,7 +44,7 @@ export default function MorePage() {
   return (
     <div className="min-h-screen bg-black">
       <PullToRefresh onRefresh={async () => { window.location.reload(); }}>
-        <div className="px-4 pt-6 pb-24">
+        <div className="px-4 pt-14 pb-24">
           <div className="mb-5">
             <h1
               className="text-2xl font-bold text-white"

@@ -378,7 +378,7 @@ export default function HomePage() {
           <div className="pb-24">
 
             {/* Header */}
-            <div className="px-4 pt-6 pb-4">
+            <div className="px-4 pt-14 pb-4">
               <h1
                 className="text-2xl font-bold text-white"
                 style={{ fontFamily: 'Syne, system-ui, sans-serif' }}
@@ -431,7 +431,7 @@ export default function HomePage() {
             </div>
 
             {/* Tab bar */}
-            <div className="sticky top-0 z-30 -mx-0 border-b border-[#1a1a1a] bg-black">
+            <div className="sticky top-0 z-30 flex border-b border-[#1a1a1a] bg-black">
               {TABS.map((tab, i) => (
                 <button
                   key={tab}

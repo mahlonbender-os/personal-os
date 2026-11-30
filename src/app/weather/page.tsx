@@ -486,7 +486,7 @@ export default function WeatherPage() {
       <PullToRefresh onRefresh={async () => refresh()}>
         <div className="min-h-screen bg-black pb-24">
           {/* Header */}
-          <div className="px-4 pt-6 pb-2 flex items-center justify-between">
+          <div className="px-4 pt-14 pb-2 flex items-center justify-between">
             <div>
               <p className="text-[#555] text-xs font-semibold uppercase tracking-wider">{locLabel}</p>
               <h1 className="text-2xl font-bold text-white" style={{ fontFamily: 'Syne, system-ui, sans-serif' }}>
