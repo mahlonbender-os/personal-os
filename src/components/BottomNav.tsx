@@ -45,21 +45,6 @@ const tabs = [
     ),
   },
   {
-    id: 'today',
-    label: 'Today',
-    href: '/today',
-    icon: (active: boolean) => (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-        <rect x="3" y="4" width="18" height="17" rx="2"
-          fill={active ? 'var(--amber)' : 'none'}
-          stroke={active ? 'var(--amber)' : '#444'}
-          strokeWidth="1.5"/>
-        <path d="M3 9H21" stroke={active ? '#000' : '#444'} strokeWidth="1.5"/>
-        <path d="M8 2V6M16 2V6" stroke={active ? 'var(--amber)' : '#444'} strokeWidth="1.5" strokeLinecap="round"/>
-      </svg>
-    ),
-  },
-  {
     id: 'more',
     label: 'More',
     href: '/more',
@@ -74,16 +59,9 @@ const tabs = [
 ];
 
 function tabFromPath(pathname: string): string {
-  if (pathname === '/') return 'home';
+  if (pathname === '/' || pathname === '/today') return 'home';
   if (pathname === '/finance' || pathname.startsWith('/finance/')) return 'finance';
   if (pathname === '/health' || pathname.startsWith('/health/')) return 'health';
-  if (
-    pathname === '/today' ||
-    pathname === '/calendar' ||
-    pathname === '/tasks' ||
-    pathname.startsWith('/calendar/') ||
-    pathname.startsWith('/tasks/')
-  ) return 'today';
   return 'more';
 }
 
