@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { normName } from '@/lib/financeSheet';
+import { helocBalance, normName } from '@/lib/financeSheet';
 import { readWorkbook } from '@/lib/financeRead';
 import { freshRequested, NO_STORE_HEADERS } from '@/lib/noStore';
 
@@ -22,12 +22,12 @@ export async function GET(request: Request) {
 
   const book = await readWorkbook(session.accessToken, freshRequested(request));
   const latest = book?.latestBalance;
-  if (!latest) {
+  if (!book || !latest) {
     return NextResponse.json({ error: 'Finance sheet is unavailable' }, { status: 502 });
   }
 
   const home_value = valueOf(latest.accounts, 'home');
-  const heloc_balance = valueOf(latest.accounts, 'heloc');
+  const heloc_balance = helocBalance(book);
   const mortgage_balance = valueOf(latest.accounts, 'mortgage');
   const equity = home_value - heloc_balance - mortgage_balance;
 

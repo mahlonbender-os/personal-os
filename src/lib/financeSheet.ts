@@ -120,6 +120,8 @@ export interface SheetTransaction {
   origin: string;
   status: string;
   notes: string;
+  /** Balance after this row, when the sheet's balance column or note says so. */
+  balanceNote?: number | null;
   source: typeof FINANCE_SHEET_SOURCE;
 }
 
@@ -141,6 +143,10 @@ export interface BalanceSnapshot {
   capitalOneBjs: number;
   mahlonNetWorth: number;
   columns: Record<string, number>;
+  /** Asset totals are filled in. A HELOC-only estimate row is not complete. */
+  complete: boolean;
+  /** Absolute HELOC balance when that cell is non-empty. A real 0 is kept. */
+  helocValue: number | null;
 }
 
 export interface MonthlyRow {
@@ -307,6 +313,35 @@ function columnNumber(row: string[], headers: Record<string, number>, name: stri
   return parseMoney(row[idx]);
 }
 
+function noteBalance(notes: string): number | null {
+  const match = notes.match(/(?:running\s*)?balance(?:\s*note)?\s*[:=]?\s*(-?\$?\s*[\d,]+(?:\.\d+)?)/i);
+  if (!match) return null;
+  const n = parseMoney(match[1]);
+  return Number.isFinite(n) ? Math.abs(n) : null;
+}
+
+function columnBalance(row: string[], headers: Record<string, number>): number | null {
+  for (const name of ['Balance Note', 'Running Balance', 'Balance']) {
+    const raw = cell(row, headers, name);
+    if (!raw) continue;
+    const n = parseMoney(raw);
+    return Number.isFinite(n) ? Math.abs(n) : null;
+  }
+  return null;
+}
+
+function filledAssetTotal(row: string[], headers: Record<string, number>, debtNames: string[]): number {
+  let total = 0;
+  for (const [name, idx] of Object.entries(headers)) {
+    if (skipBalanceHeader(name) || isLiabilityName(name, debtNames)) continue;
+    const raw = idx < row.length && row[idx] != null ? String(row[idx]).trim() : '';
+    if (!raw || raw === '—' || raw === '-' || raw === '–') continue;
+    const amount = parseMoney(raw);
+    if (amount !== 0) total += Math.abs(amount);
+  }
+  return total;
+}
+
 export function parseTransactions(rows: string[][]): SheetTransaction[] {
   const headerIdx = findHeaderRow(rows, 'Date');
   if (headerIdx < 0) return [];
@@ -320,6 +355,7 @@ export function parseTransactions(rows: string[][]): SheetTransaction[] {
     const account = cell(row, headers, 'Account');
     const amount = parseMoney(row[lookup(headers, 'Amount') ?? -1]);
     if (!description && !account && amount === 0) continue;
+    const notes = cell(row, headers, 'Notes');
     out.push({
       id: `fs-r${i + 1}`,
       date,
@@ -332,7 +368,8 @@ export function parseTransactions(rows: string[][]): SheetTransaction[] {
       type: cell(row, headers, 'Type'),
       origin: cell(row, headers, 'Source'),
       status: cell(row, headers, 'Status'),
-      notes: cell(row, headers, 'Notes'),
+      notes,
+      balanceNote: columnBalance(row, headers) ?? noteBalance(notes),
       source: FINANCE_SHEET_SOURCE,
     });
   }
@@ -404,6 +441,10 @@ export function parseBalances(rows: string[][], debts: DebtRow[]): BalanceSnapsh
     const totalAssets = columnNumber(row, headers, 'Total Assets');
     const totalLiabilities = columnNumber(row, headers, 'Total Liabilities');
     const netWorth = columnNumber(row, headers, 'Net Worth');
+    const helocHeader = Object.keys(headers).find((name) => !skipBalanceHeader(name) && normName(name).includes('heloc'));
+    const helocRaw = helocHeader ? cell(row, headers, helocHeader) : '';
+    const helocValue = helocRaw ? Math.abs(parseMoney(helocRaw)) : null;
+    const complete = totalAssets > 0 || filledAssetTotal(row, headers, debtNames) > 0;
     const breeHelocShare = columnNumber(row, headers, 'Bree HELOC Share');
     const mahlonHelocShare = columnNumber(row, headers, 'Mahlon HELOC Share');
     const bjsAccount = accounts.find((a) => normName(a.name).includes('bj'));
@@ -426,6 +467,8 @@ export function parseBalances(rows: string[][], debts: DebtRow[]): BalanceSnapsh
       // Sheet net worth still includes Bree's BJ's card and her HELOC share.
       mahlonNetWorth: worth + capitalOneBjs + breeHelocShare,
       columns,
+      complete,
+      helocValue,
     });
   }
 
@@ -534,7 +577,7 @@ export function parseFinanceTables(tables: FinanceTables, today = easternToday()
   return {
     transactions: parseTransactions(tables.txns),
     balances,
-    latestBalance: balances.length ? balances[balances.length - 1] : null,
+    latestBalance: latestCompleteBalance(balances),
     monthly: monthly.months,
     categoryBudgets: monthly.categoryBudgets,
     debts,
@@ -557,12 +600,93 @@ export function isTransfer(row: { type?: string; category?: string }): boolean {
   return type.includes('transfer') || category === 'transfer';
 }
 
+/** Newest snapshot whose asset totals are actually filled in. Skips a HELOC-only estimate. */
+export function latestCompleteBalance(balances: BalanceSnapshot[]): BalanceSnapshot | null {
+  for (let i = balances.length - 1; i >= 0; i -= 1) {
+    if (balances[i].complete) return balances[i];
+  }
+  return null;
+}
+
+/** Newest snapshot whose HELOC cell is non-empty, including a real 0. */
+export function latestHelocSnapshot(balances: BalanceSnapshot[]): BalanceSnapshot | null {
+  for (let i = balances.length - 1; i >= 0; i -= 1) {
+    if (balances[i].helocValue != null) return balances[i];
+  }
+  return null;
+}
+
+export function sheetRowIndex(id: string): number {
+  const match = /r(\d+)$/.exec(id);
+  return match ? Number(match[1]) : 0;
+}
+
+export function helocAsOf(book: FinanceWorkbook): string | null {
+  return latestHelocSnapshot(book.balances)?.date ?? null;
+}
+
 export function helocBalance(book: FinanceWorkbook): number {
-  const latest = book.latestBalance;
-  const fromColumn = latest?.accounts.find((a) => normName(a.name).includes('heloc'))?.value;
-  if (fromColumn) return fromColumn;
+  const snap = latestHelocSnapshot(book.balances);
+  if (snap && snap.helocValue != null && Number.isFinite(snap.helocValue)) return snap.helocValue;
   const debt = book.debts.find((d) => normName(d.name).includes('heloc'));
-  return debt ? Math.abs(debt.balance) : 0;
+  if (!debt || !Number.isFinite(debt.balance)) return 0;
+  return Math.abs(debt.balance);
+}
+
+export interface HelocHistoryRow {
+  id: string;
+  transaction_date: string;
+  transaction_type: 'payment' | 'draw';
+  amount: number;
+  running_balance: number;
+  description: string;
+  category: string;
+  owner: string;
+  status: string;
+  pending: boolean;
+}
+
+/**
+ * Newest first. Sheet payments are positive and draws are negative.
+ * Display flips that: a payment is -$999.13 (debt down) and a draw is +$919.82.
+ * Running balance walks backward from the current HELOC balance unless the row
+ * carries a balance note. Same-day order follows sheet row order, newest row first.
+ */
+export function buildHelocHistory(rows: SheetTransaction[], currentBalance: number): HelocHistoryRow[] {
+  const ordered = rows
+    .filter((row) => normName(row.account).includes('heloc'))
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date) || sheetRowIndex(b.id) - sheetRowIndex(a.id));
+
+  let cursor = currentBalance;
+  return ordered.map((row) => {
+    const noted = row.balanceNote;
+    const running = noted != null && Number.isFinite(noted) ? noted : cursor;
+    const pending = /pending/i.test(row.status) || /pending/i.test(row.notes);
+    cursor = running + row.amount;
+    return {
+      id: row.id,
+      transaction_date: row.date,
+      transaction_type: row.amount < 0 ? 'draw' : 'payment',
+      amount: -row.amount,
+      running_balance: running,
+      description: row.merchant,
+      category: row.category,
+      owner: row.owner,
+      status: row.status,
+      pending,
+    };
+  });
+}
+
+/** Paycheck deposits that actually landed in the HELOC. Bree's transfers are not income. */
+export function isHelocPaycheck(row: SheetTransaction): boolean {
+  if (row.amount <= 0) return false;
+  if (row.owner.trim().toLowerCase() === 'bree') return false;
+  const category = row.category.trim().toLowerCase();
+  const type = row.type.trim().toLowerCase();
+  if (category === 'transfer' || type.includes('transfer')) return false;
+  return row.merchant.toLowerCase().includes('payment acme') || category === 'income';
 }
 
 export function helocDebt(book: FinanceWorkbook): DebtRow | undefined {

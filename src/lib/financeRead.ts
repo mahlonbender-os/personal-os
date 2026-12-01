@@ -122,7 +122,7 @@ export async function readNetWorthHistory(book: FinanceWorkbook | null): Promise
     if (history.length > 0) return { history, source: 'daily' };
   }
 
-  const snaps = book?.balances || [];
+  const snaps = (book?.balances || []).filter((snap) => snap.complete);
   return {
     source: 'balances',
     history: snaps.map((snap) => ({

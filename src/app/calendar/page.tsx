@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import LocationAutocomplete from '@/components/LocationAutocomplete';
 import PullToRefresh from '@/components/PullToRefresh';
 import Modal from '@/components/Modal';
+import { FormSection } from '@/components/form/FormSection';
+import { FormRow, FormToggle } from '@/components/form/FormRow';
 import { freshFetch } from '@/lib/freshFetch';
 
 interface CalendarEvent {
@@ -89,7 +91,7 @@ function TimeSelect({ value, onChange }: { value: string; onChange: (v: string) 
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="text-base text-[#f0a050] bg-transparent outline-none text-right"
+      className="min-w-0 w-full max-w-full appearance-none bg-transparent text-right text-base text-white outline-none"
     >
       {!value && <option value="">Select</option>}
       {options.map((opt) => (
@@ -432,85 +434,41 @@ export default function CalendarPage() {
             </button>
           }
         >
-          <div className="space-y-4">
-              <div>
-                <label className="block text-xs uppercase text-[#555] font-mono mb-1">Event Title Statement *</label>
-                <input type="text" value={newEvent.title}
-                  onChange={(e) => setNewEvent(p => ({ ...p, title: e.target.value }))}
-                  placeholder="What is scheduled?"
-                  className="w-full bg-black border border-[#1a1a1a] rounded-xl p-3 text-base text-white focus:outline-none focus:border-[#f0a050]"
-                  autoFocus
+          <div className="space-y-3">
+              <FormSection>
+                <FormRow label="Title" autoFocus value={newEvent.title} placeholder="What is scheduled?" onChange={(value) => setNewEvent(p => ({ ...p, title: value }))} />
+                <LocationAutocomplete
+                  label="Location"
+                  value={newEvent.location}
+                  onChange={(val) => setNewEvent(p => ({ ...p, location: val }))}
+                  placeholder="Search a place..."
                 />
-              </div>
-              
-              <div>
-                <label className="block text-xs uppercase text-[#555] font-mono mb-1">Geographic Location</label>
-                <div className="rounded-xl bg-black border border-[#1a1a1a]">
-                  <LocationAutocomplete
-                    value={newEvent.location}
-                    onChange={(val) => setNewEvent(p => ({ ...p, location: val }))}
-                    placeholder="Search destination nodes..."
-                  />
-                </div>
-              </div>
-              
-              <div className="rounded-xl bg-black border border-[#1a1a1a] overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#1a1a1a]/60">
-                  <span className="text-sm text-white font-mono uppercase tracking-wide text-xs">All-day Event</span>
-                  <button onClick={() => setNewEvent(p => ({ ...p, allDay: !p.allDay }))}
-                    className={`w-12 h-6 rounded-full transition-colors relative ${newEvent.allDay ? 'bg-[#f0a050]' : 'bg-[#222] border border-[#333]'}`}>
-                    <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-all ${newEvent.allDay ? 'left-6' : 'left-0.5'}`} />
-                  </button>
-                </div>
-                
-                <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#1a1a1a]/60">
-                  <span className="text-sm text-white font-mono uppercase tracking-wide text-xs">Date Input</span>
-                  <input type="date" value={newEvent.date}
-                    onChange={(e) => setNewEvent(p => ({ ...p, date: e.target.value }))}
-                    className="text-base text-[#f0a050] bg-transparent outline-none text-right font-mono"
-                  />
-                </div>
-                
+                <FormToggle label="All day" on={newEvent.allDay} onToggle={() => setNewEvent(p => ({ ...p, allDay: !p.allDay }))} />
+                <FormRow label="Date" type="date" value={newEvent.date} onChange={(value) => setNewEvent(p => ({ ...p, date: value }))} />
                 {!newEvent.allDay && (
                   <>
-                    <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#1a1a1a]/60">
-                      <span className="text-sm text-white font-mono uppercase tracking-wide text-xs">Start Time</span>
-                      <TimeSelect value={newEvent.startTime} onChange={(v) => setNewEvent(p => ({ ...p, startTime: v }))} />
-                    </div>
-                    <div className="flex items-center justify-between px-4 py-3.5">
-                      <span className="text-sm text-white font-mono uppercase tracking-wide text-xs">End Time</span>
-                      <TimeSelect value={newEvent.endTime} onChange={(v) => setNewEvent(p => ({ ...p, endTime: v }))} />
-                    </div>
+                    <FormRow label="Starts">
+                      <TimeSelect value={newEvent.startTime} onChange={(value) => setNewEvent(p => ({ ...p, startTime: value }))} />
+                    </FormRow>
+                    <FormRow label="Ends">
+                      <TimeSelect value={newEvent.endTime} onChange={(value) => setNewEvent(p => ({ ...p, endTime: value }))} />
+                    </FormRow>
                   </>
                 )}
-              </div>
-              
-              <div>
-                <label className="block text-xs uppercase text-[#555] font-mono mb-1">Agenda Notes / Details</label>
-                <textarea value={newEvent.description}
-                  onChange={(e) => setNewEvent(p => ({ ...p, description: e.target.value }))}
-                  placeholder="Optional details..." rows={3}
-                  className="w-full bg-black border border-[#1a1a1a] rounded-xl p-3 text-base text-white focus:outline-none focus:border-[#f0a050] resize-none"
-                />
-              </div>
-              
+              </FormSection>
+              <FormSection>
+                <FormRow label="Notes" type="textarea" rows={3} value={newEvent.description} placeholder="Optional details..." onChange={(value) => setNewEvent(p => ({ ...p, description: value }))} />
+              </FormSection>
               {calendars.length > 0 && (
-                <div>
-                  <label className="block text-xs uppercase text-[#555] font-mono mb-1">Select Target Ledger</label>
-                  <div className="rounded-xl bg-black border border-[#1a1a1a] overflow-hidden">
-                    <div className="flex items-center justify-between px-4 py-3.5">
-                      <span className="text-xs font-mono text-white uppercase tracking-wider">Calendar</span>
-                      <select value={newEvent.calendarId}
-                        onChange={(e) => setNewEvent(p => ({ ...p, calendarId: e.target.value }))}
-                        className="text-base text-[#f0a050] bg-transparent outline-none text-right max-w-[55%] truncate font-medium">
-                        <option value="primary" className="bg-[#1c1c1e] text-white">Primary</option>
-                        {calendars.map((cal: any) => (
-                          <option key={cal.id} value={cal.id} className="bg-[#1c1c1e] text-white">{cal.summary}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                </div>
+                <FormSection>
+                  <FormRow
+                    label="Calendar"
+                    type="select"
+                    value={newEvent.calendarId}
+                    onChange={(value) => setNewEvent(p => ({ ...p, calendarId: value }))}
+                    options={[{ value: 'primary', label: 'Primary' }, ...calendars.map((cal: { id: string; summary: string }) => ({ value: cal.id, label: cal.summary }))]}
+                  />
+                </FormSection>
               )}
           </div>
         </Modal>

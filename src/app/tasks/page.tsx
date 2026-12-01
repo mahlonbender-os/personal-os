@@ -5,6 +5,8 @@ import { freshFetch } from '@/lib/freshFetch';
 import { useState, useEffect, useCallback } from 'react';
 import EditTaskModal from '@/components/EditTaskModal';
 import Modal from '@/components/Modal';
+import { FormSection } from '@/components/form/FormSection';
+import { FormRow } from '@/components/form/FormRow';
 import {
   Check, ChevronDown,
   X, Clock, Eye, EyeOff, List, CheckSquare, Plus
@@ -471,79 +473,39 @@ function AddTaskSheet({ listId, onClose, onSave }: {
         </button>
       }
     >
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs uppercase text-[#555] font-mono mb-1">Task Heading Statement *</label>
-              <input
-                type="text"
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                placeholder="What operational log needs tracking?"
-                className="w-full bg-black border border-[#1a1a1a] rounded-xl px-4 py-3 text-base text-white placeholder-[#333] outline-none focus:border-[#f0a050]"
-                autoFocus
-              />
-            </div>
-            
-            <div>
-              <label className="text-xs font-mono text-[#555] uppercase tracking-wide">Task Context Details</label>
-              <textarea
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                placeholder="Add structural description notations..."
-                rows={3}
-                className="w-full mt-1 bg-black border border-[#1a1a1a] rounded-xl px-4 py-3 text-base text-white placeholder-[#333] outline-none focus:border-[#f0a050] resize-none"
-              />
-            </div>
-            
-            <div className="grid grid-cols-2 gap-3 font-mono text-xs text-[#555]">
-              <div>
-                <label className="uppercase tracking-wide">Target Date</label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={e => setDueDate(e.target.value)}
-                  className="w-full mt-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2.5 text-base text-[#f0a050] outline-none"
-                />
-              </div>
-              <div>
-                <label className="uppercase tracking-wide">Time Frame</label>
-                <input
-                  type="time"
-                  value={dueTime}
-                  onChange={e => setDueTime(e.target.value)}
-                  className="w-full mt-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2.5 text-base text-[#f0a050] outline-none"
-                />
-              </div>
-            </div>
-            
-            <div>
-              <label className="text-xs font-mono text-[#555] uppercase tracking-wide">Subtask Parameters Checkpoints</label>
-              <div className="space-y-2 mt-1">
-                {subtasks.map((s, i) => (
-                  <div key={i} className="flex gap-2 items-center">
-                    <div className="w-4 h-4 rounded-full border-2 border-[#222] shrink-0" />
-                    <input
-                      type="text"
-                      value={s}
-                      onChange={e => updateSubtask(i, e.target.value)}
-                      placeholder={`Checkpoint node ${i + 1}`}
-                      className="flex-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2 text-base text-white placeholder-[#333] outline-none focus:border-[#f0a050]"
-                    />
-                    <button onClick={() => removeSubtask(i)} className="p-1 text-[#555] active:text-[#ef4444]">
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-                <button
-                  onClick={addSubtask}
-                  className="text-xs text-[#f0a050] flex items-center gap-1 pl-1 mt-1 font-semibold font-mono uppercase tracking-wider"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Subtask Node</span>
-                </button>
-              </div>
-            </div>
-            
+          <div className="space-y-3">
+            <FormSection>
+              <FormRow label="Title" value={title} autoFocus placeholder="What needs doing?" onChange={setTitle} />
+              <FormRow label="Date" type="date" value={dueDate} onChange={setDueDate} />
+              <FormRow label="Time" type="time" value={dueTime} onChange={setDueTime} />
+            </FormSection>
+            <FormSection>
+              <FormRow label="Notes" type="textarea" rows={3} value={notes} placeholder="Add notes…" onChange={setNotes} />
+            </FormSection>
+            <FormSection title="Subtasks">
+              {subtasks.map((s, i) => (
+                <div key={i} className="flex min-w-0 items-center gap-2 border-b border-white/10 px-4 py-3 last:border-b-0">
+                  <input
+                    type="text"
+                    value={s}
+                    onChange={e => updateSubtask(i, e.target.value)}
+                    placeholder={`Subtask ${i + 1}`}
+                    className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder-[#444]"
+                  />
+                  <button type="button" onClick={() => removeSubtask(i)} className="shrink-0 p-1 text-[#555] active:text-[#ef4444]" aria-label="Remove subtask">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={addSubtask}
+                className="flex w-full items-center gap-1 px-4 py-3 text-left text-sm font-semibold text-[#f0a050]"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Subtask</span>
+              </button>
+            </FormSection>
           </div>
     </Modal>
   );

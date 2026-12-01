@@ -1,8 +1,12 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import PullToRefresh from '@/components/PullToRefresh';
 import Modal from '@/components/Modal';
+import FuelLogForm from '@/components/FuelLogForm';
+import PlacesInput from '@/components/PlacesInput';
+import { FormSection } from '@/components/form/FormSection';
+import { FormRow } from '@/components/form/FormRow';
 import { clearStorageKeys, freshFetch } from '@/lib/freshFetch';
 
 const TABS = ['Overview', 'Fuel', 'Maintenance'];
@@ -13,126 +17,6 @@ const SERVICE_TYPES = [
   'Detailing', 'Alignment', 'Spark Plugs', 'Other',
 ];
 const OIL_INTERVALS = [3000, 5000, 7500, 10000];
-
-// ─── Places autocomplete (inline) ───────────────────────────────────────────
-function PlacesInput({ value, onChange, placeholder = 'Search location...' }: {
-  value: string; onChange: (v: string) => void; placeholder?: string;
-}) {
-  const [predictions, setPredictions] = useState<any[]>([]);
-  const [open, setOpen] = useState(false);
-  const [locating, setLocating] = useState(false);
-  const timer = useRef<any>(null);
-
-  async function onInput(val: string) {
-    onChange(val);
-    if (timer.current) clearTimeout(timer.current);
-    if (val.length < 2) { setPredictions([]); setOpen(false); return; }
-    timer.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/places?input=${encodeURIComponent(val)}`);
-        const data = await res.json();
-        const list = (data.predictions || []).map((p: any) => ({
-          place_id: p.placeId || p.place_id || '',
-          description: p.description,
-        }));
-        setPredictions(list);
-        setOpen(list.length > 0);
-      } catch {}
-    }, 350);
-  }
-
-  // Native PWA Browser Geolocation & Reverse Geocoding Autofill
-  function triggerGPS() {
-    if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your mobile PWA envelope wrapper.');
-      return;
-    }
-    if (navigator.vibrate) navigator.vibrate(12);
-    setLocating(true);
-
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        try {
-          const { latitude, longitude } = position.coords;
-          // Pings OpenStreetMap free boundary translation layer
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const addr = data.address;
-            
-            // Extract the descriptive business point of interest or standard road mapping parameters
-            const poi = data.name || addr.amenity || addr.shop || addr.fuel || addr.industrial || '';
-            const road = addr.road || '';
-            const town = addr.city || addr.town || addr.village || addr.suburb || 'Reading';
-            const state = addr.state_code || addr.state || 'PA';
-            
-            let scaffoldedText = '';
-            if (poi) {
-              scaffoldedText = `${poi}, ${town}, ${state}`;
-            } else if (road) {
-              scaffoldedText = `${road}, ${town}, ${state}`;
-            } else {
-              scaffoldedText = `${town}, ${state}`;
-            }
-            
-            onChange(scaffoldedText);
-          }
-        } catch (err) {
-          console.error('Reverse geocoding pipeline drop:', err);
-        } finally {
-          setLocating(false);
-        }
-      },
-      (error) => {
-        setLocating(false);
-        alert(`GPS hardware timed out: ${error.message}`);
-      },
-      { enableHighAccuracy: true, timeout: 7000 }
-    );
-  }
-
-  return (
-    <div className="relative space-y-2">
-      <div className="flex gap-2">
-        <div className="flex-1">
-          <input
-            type="text"
-            value={value}
-            onChange={e => onInput(e.target.value)}
-            onFocus={() => predictions.length > 0 && setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 200)}
-            placeholder={placeholder}
-            className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050] placeholder-[#444]"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={triggerGPS}
-          disabled={locating}
-          className="bg-[#111] border border-[#1a1a1a] text-[#f0a050] text-xs font-mono rounded-xl px-3 font-semibold shrink-0 active:bg-black disabled:opacity-40"
-        >
-          {locating ? 'Searching...' : '⚡ Auto-Locate'}
-        </button>
-      </div>
-      {open && (
-        <div className="bg-[#1c1c1e] border border-[#333] rounded-xl max-h-44 overflow-y-auto overscroll-contain">
-          {predictions.map((p, i) => (
-            <button
-              key={p.place_id || i}
-              onMouseDown={() => { onChange(p.description); setPredictions([]); setOpen(false); }}
-              className="w-full text-left px-3 py-2.5 text-base border-b border-[#2a2a2a] last:border-0 active:bg-[#222]"
-            >
-              <span className="text-[#f0a050] mr-2">📍</span>
-              <span className="text-[#ccc]">{p.description}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const fmt = (n: number | null | undefined) =>
@@ -179,9 +63,6 @@ export default function VehiclePage() {
 
   // Add fuel modal
   const [showAddFuel, setShowAddFuel] = useState(false);
-  const [addFuel, setAddFuel] = useState({ date: '', gallons: '', price_per_gallon: '', total_cost: '', odometer: '', station: '', notes: '' });
-  const [fuelAutoCalc, setFuelAutoCalc] = useState(true);
-  const [fuelSaving, setFuelSaving] = useState(false);
   const [deleteFuelId, setDeleteFuelId] = useState<string | null>(null);
   const [expandedFuel, setExpandedFuel] = useState<Set<string>>(new Set());
 
@@ -194,9 +75,6 @@ export default function VehiclePage() {
 
   // Edit fuel modal
   const [editFuelEntry, setEditFuelEntry] = useState<any | null>(null);
-  const [editFuel, setEditFuel] = useState({ date: '', gallons: '', price_per_gallon: '', total_cost: '', odometer: '', station: '', notes: '' });
-  const [editFuelAutoCalc, setEditFuelAutoCalc] = useState(true);
-  const [editFuelSaving, setEditFuelSaving] = useState(false);
 
   // Edit maintenance modal
   const [editMaintEntry, setEditMaintEntry] = useState<any | null>(null);
@@ -309,75 +187,13 @@ export default function VehiclePage() {
   }
 
   // ─── Fuel CRUD ─────────────────────────────────────────────────────────────
-  function handleAddFuelField(field: string, val: string) {
-    const next = { ...addFuel, [field]: val };
-    if (fuelAutoCalc && (field === 'gallons' || field === 'price_per_gallon')) {
-      const g = parseFloat(field === 'gallons' ? val : addFuel.gallons);
-      const p = parseFloat(field === 'price_per_gallon' ? val : addFuel.price_per_gallon);
-      if (!isNaN(g) && !isNaN(p)) next.total_cost = (g * p).toFixed(2);
-    }
-    setAddFuel(next);
-  }
-
-  async function saveAddFuel() {
-    setFuelSaving(true);
-    try {
-      await fetch('/api/vehicle/fuel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          date: addFuel.date, gallons: parseFloat(addFuel.gallons) || null,
-          price_per_gallon: parseFloat(addFuel.price_per_gallon) || null,
-          total_cost: parseFloat(addFuel.total_cost) || null,
-          odometer: parseInt(addFuel.odometer) || null,
-          station: addFuel.station || null, notes: addFuel.notes || null,
-        }),
-      });
-      await fetchAll();
-      setShowAddFuel(false);
-    } catch {} finally { setFuelSaving(false); }
-  }
-
   function openAddFuel() {
-    setAddFuel({ date: new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' }), gallons: '', price_per_gallon: '', total_cost: '', odometer: '', station: '', notes: '' });
-    setFuelAutoCalc(true);
     setShowAddFuel(true);
   }
 
   async function deleteFuel(id: string) {
     try { await fetch(`/api/vehicle/fuel?id=${id}`, { method: 'DELETE' }); await fetchAll(); } catch {}
     setDeleteFuelId(null);
-  }
-
-  // Edit fuel
-  function handleEditFuelField(field: string, val: string) {
-    const next = { ...editFuel, [field]: val };
-    if (editFuelAutoCalc && (field === 'gallons' || field === 'price_per_gallon')) {
-      const g = parseFloat(field === 'gallons' ? val : editFuel.gallons);
-      const p = parseFloat(field === 'price_per_gallon' ? val : editFuel.price_per_gallon);
-      if (!isNaN(g) && !isNaN(p)) next.total_cost = (g * p).toFixed(2);
-    }
-    setEditFuel(next);
-  }
-
-  async function saveEditFuel() {
-    if (!editFuelEntry) return;
-    setEditFuelSaving(true);
-    try {
-      await fetch(`/api/vehicle/fuel?id=${editFuelEntry.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          date: editFuel.date, gallons: parseFloat(editFuel.gallons) || null,
-          price_per_gallon: parseFloat(editFuel.price_per_gallon) || null,
-          total_cost: parseFloat(editFuel.total_cost) || null,
-          odometer: parseInt(editFuel.odometer) || null,
-          station: editFuel.station || null, notes: editFuel.notes || null,
-        }),
-      });
-      await fetchAll();
-      setEditFuelEntry(null);
-    } catch {} finally { setEditFuelSaving(false); }
   }
 
   // ─── Maintenance CRUD ──────────────────────────────────────────────────────
@@ -712,8 +528,6 @@ export default function VehiclePage() {
                             <button
                               onClick={() => {
                                 setEditFuelEntry(e);
-                                setEditFuel({ date: e.date || '', gallons: e.gallons != null ? String(e.gallons) : '', price_per_gallon: e.price_per_gallon != null ? String(e.price_per_gallon) : '', total_cost: e.total_cost != null ? String(e.total_cost) : '', odometer: e.odometer != null ? String(e.odometer) : '', station: e.station || '', notes: e.notes || '' });
-                                setEditFuelAutoCalc(false);
                               }}
                               className="text-[#f0a050] text-xs font-bold uppercase tracking-wider font-mono"
                             >
@@ -820,115 +634,30 @@ export default function VehiclePage() {
           }
         >
           <div className="space-y-3">
-              {[
-                { label: 'Year', field: 'year', type: 'number', inputMode: 'numeric' as const, placeholder: String(new Date().getFullYear()) },
-                { label: 'Make', field: 'make', type: 'text', inputMode: undefined, placeholder: 'e.g., Chevrolet' },
-                { label: 'Model', field: 'model', type: 'text', inputMode: undefined, placeholder: 'e.g., Silverado' },
-                { label: 'Trim Level', field: 'trim_level', type: 'text', inputMode: undefined, placeholder: 'e.g., LTZ' },
-                { label: 'Color', field: 'color', type: 'text', inputMode: undefined, placeholder: 'e.g., Black' },
-                { label: 'License Plate', field: 'license_plate', type: 'text', inputMode: undefined, placeholder: 'e.g., XXXXXXX' },
-                { label: 'VIN String', field: 'vin', type: 'text', inputMode: undefined, placeholder: '17-digit VIN text string' },
-              ].map(({ label, field, type, inputMode, placeholder }) => (
-                <div key={field}>
-                  <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">{label}</label>
-                  <input type={type || 'text'} inputMode={inputMode} value={setupForm[field] || ''} onChange={e => setSetupForm((f: any) => ({ ...f, [field]: e.target.value }))}
-                    placeholder={placeholder} className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-                </div>
-              ))}
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Purchase Date</label>
-                <input type="date" value={setupForm.purchase_date || ''} onChange={e => setSetupForm((f: any) => ({ ...f, purchase_date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Purchase Capital Cost</label>
-                <input type="number" inputMode="decimal" value={setupForm.purchase_price || ''} onChange={e => setSetupForm((f: any) => ({ ...f, purchase_price: parseFloat(e.target.value) || undefined }))}
-                  placeholder="e.g., 42000" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Oil Change Interval Tracker</label>
-                <select value={setupForm.oil_change_interval || 5000} onChange={e => setSetupForm((f: any) => ({ ...f, oil_change_interval: parseInt(e.target.value) }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none text-left bg-no-repeat">
-                  {OIL_INTERVALS.map(n => <option key={n} value={n}>{n.toLocaleString()} miles tracking</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Registration Expiration Date</label>
-                <input type="date" value={setupForm.registration_expires || ''} onChange={e => setSetupForm((f: any) => ({ ...f, registration_expires: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Inspection Expiration Stickers</label>
-                <input type="date" value={setupForm.inspection_expires || ''} onChange={e => setSetupForm((f: any) => ({ ...f, inspection_expires: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-            </div>
+            <FormSection title="Vehicle">
+              <FormRow label="Year" type="number" inputMode="numeric" value={setupForm.year || ''} placeholder={String(new Date().getFullYear())} onChange={(value) => setSetupForm((f: any) => ({ ...f, year: value }))} />
+              <FormRow label="Make" value={setupForm.make || ''} placeholder="e.g., Chevrolet" onChange={(value) => setSetupForm((f: any) => ({ ...f, make: value }))} />
+              <FormRow label="Model" value={setupForm.model || ''} placeholder="e.g., Silverado" onChange={(value) => setSetupForm((f: any) => ({ ...f, model: value }))} />
+              <FormRow label="Trim" value={setupForm.trim_level || ''} placeholder="e.g., LTZ" onChange={(value) => setSetupForm((f: any) => ({ ...f, trim_level: value }))} />
+              <FormRow label="Color" value={setupForm.color || ''} placeholder="e.g., Black" onChange={(value) => setSetupForm((f: any) => ({ ...f, color: value }))} />
+              <FormRow label="Plate" value={setupForm.license_plate || ''} placeholder="e.g., XXXXXXX" onChange={(value) => setSetupForm((f: any) => ({ ...f, license_plate: value }))} />
+              <FormRow label="VIN" value={setupForm.vin || ''} placeholder="17-digit VIN" onChange={(value) => setSetupForm((f: any) => ({ ...f, vin: value }))} />
+            </FormSection>
+            <FormSection title="Purchase">
+              <FormRow label="Date" type="date" value={setupForm.purchase_date || ''} onChange={(value) => setSetupForm((f: any) => ({ ...f, purchase_date: value }))} />
+              <FormRow label="Price" type="number" inputMode="decimal" value={setupForm.purchase_price || ''} placeholder="e.g., 42000" onChange={(value) => setSetupForm((f: any) => ({ ...f, purchase_price: parseFloat(value) || undefined }))} />
+            </FormSection>
+            <FormSection title="Reminders">
+              <FormRow label="Oil interval" type="select" value={String(setupForm.oil_change_interval || 5000)} onChange={(value) => setSetupForm((f: any) => ({ ...f, oil_change_interval: parseInt(value, 10) }))} options={OIL_INTERVALS.map((n) => ({ value: String(n), label: `${n.toLocaleString()} miles tracking` }))} />
+              <FormRow label="Registration" type="date" value={setupForm.registration_expires || ''} onChange={(value) => setSetupForm((f: any) => ({ ...f, registration_expires: value }))} />
+              <FormRow label="Inspection" type="date" value={setupForm.inspection_expires || ''} onChange={(value) => setSetupForm((f: any) => ({ ...f, inspection_expires: value }))} />
+            </FormSection>
+          </div>
         </Modal>
       )}
 
-      {/* Log Fuel Modal */}
       {showAddFuel && (
-        <Modal
-          title="Log Fuel Fill-Up"
-          onClose={() => setShowAddFuel(false)}
-          align="center"
-          footer={
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setShowAddFuel(false)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
-              <button type="button" onClick={saveAddFuel} disabled={fuelSaving || !addFuel.date} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
-                {fuelSaving ? 'Saving...' : 'Log Fill-Up'}
-              </button>
-            </div>
-          }
-        >
-          <div className="space-y-3">
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Date</label>
-                <input type="date" value={addFuel.date} onChange={e => setAddFuel(f => ({ ...f, date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Gallons Quantity</label>
-                <input type="number" inputMode="decimal" step="0.001" value={addFuel.gallons} onChange={e => handleAddFuelField('gallons', e.target.value)}
-                  placeholder="e.g., 24.150" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Price Per Gallon ($)</label>
-                <input type="number" inputMode="decimal" step="0.001" value={addFuel.price_per_gallon} onChange={e => handleAddFuelField('price_per_gallon', e.target.value)}
-                  placeholder="e.g., 3.659" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[#888] text-xs uppercase tracking-wide font-mono">Total Capital Spend</label>
-                  {!fuelAutoCalc && (
-                    <button onClick={() => {
-                      const g = parseFloat(addFuel.gallons), p = parseFloat(addFuel.price_per_gallon);
-                      if (!isNaN(g) && !isNaN(p)) setAddFuel(f => ({ ...f, total_cost: (g * p).toFixed(2) }));
-                      setFuelAutoCalc(true);
-                    }} className="text-[#f0a050] text-xs font-semibold font-mono">Reset auto-calc</button>
-                  )}
-                  {fuelAutoCalc && <span className="text-[#555] text-xs font-mono">Calculated</span>}
-                </div>
-                <input type="number" inputMode="decimal" step="0.01" value={addFuel.total_cost}
-                  onChange={e => { setAddFuel(f => ({ ...f, total_cost: e.target.value })); setFuelAutoCalc(false); }}
-                  placeholder="e.g., 88.36" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Odometer Reading (mi)</label>
-                <input type="number" inputMode="numeric" value={addFuel.odometer} onChange={e => setAddFuel(f => ({ ...f, odometer: e.target.value }))}
-                  placeholder="Current miles value" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Gas Station / Vendor Location</label>
-                <PlacesInput value={addFuel.station} onChange={v => setAddFuel(f => ({ ...f, station: v }))} placeholder="Search gas stations near pump..." />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Notes / Reminders</label>
-                <input type="text" value={addFuel.notes} onChange={e => setAddFuel(f => ({ ...f, notes: e.target.value }))}
-                  placeholder="Optional notations" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-            </div>
-        </Modal>
+        <FuelLogForm title="Log Fuel Fill-Up" onClose={() => setShowAddFuel(false)} onSaved={fetchAll} />
       )}
 
       {/* Log Maintenance Modal */}
@@ -947,101 +676,34 @@ export default function VehiclePage() {
           }
         >
           <div className="space-y-3">
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Date</label>
-                <input type="date" value={addMaint.date} onChange={e => setAddMaint(f => ({ ...f, date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Service Classification Category</label>
-                <select value={addMaint.service_type} onChange={e => setAddMaint(f => ({ ...f, service_type: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050] bg-no-repeat text-left">
-                  {SERVICE_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Mileage Odometer Value</label>
-                <input type="number" inputMode="numeric" value={addMaint.mileage} onChange={e => setAddMaint(f => ({ ...f, mileage: e.target.value }))}
-                  placeholder="Odometer level at service" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Invoice Cost ($)</label>
-                <input type="number" inputMode="decimal" step="0.01" value={addMaint.cost} onChange={e => setAddMaint(f => ({ ...f, cost: e.target.value }))}
-                  placeholder="Invoice grand total" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Service Facility / Shop Name</label>
-                <PlacesInput value={addMaint.shop} onChange={v => setAddMaint(f => ({ ...f, shop: v }))} placeholder="Search service facilities..." />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Work Order Notes / Specific Details</label>
-                <input type="text" value={addMaint.notes} onChange={e => setAddMaint(f => ({ ...f, notes: e.target.value }))}
-                  placeholder="Parts numbers, mechanical descriptions..." className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-            </div>
+            <FormSection>
+              <FormRow label="Date" type="date" value={addMaint.date} onChange={(value) => setAddMaint(f => ({ ...f, date: value }))} />
+              <FormRow label="Service" type="select" value={addMaint.service_type} onChange={(value) => setAddMaint(f => ({ ...f, service_type: value }))} options={SERVICE_TYPES} />
+              <FormRow label="Mileage" type="number" inputMode="numeric" value={addMaint.mileage} placeholder="Odometer" onChange={(value) => setAddMaint(f => ({ ...f, mileage: value }))} />
+              <FormRow label="Cost ($)" type="number" inputMode="decimal" step="0.01" value={addMaint.cost} placeholder="Invoice total" onChange={(value) => setAddMaint(f => ({ ...f, cost: value }))} />
+              <PlacesInput label="Shop" value={addMaint.shop} onChange={(value) => setAddMaint(f => ({ ...f, shop: value }))} placeholder="Search service facilities..." />
+              <FormRow label="Notes" value={addMaint.notes} placeholder="Parts, details…" onChange={(value) => setAddMaint(f => ({ ...f, notes: value }))} />
+            </FormSection>
+          </div>
         </Modal>
       )}
 
-      {/* Edit Fuel Modal */}
       {editFuelEntry && (
-        <Modal
+        <FuelLogForm
           title="Modify Fuel Log Entry"
+          entryId={editFuelEntry.id}
+          initial={{
+            date: editFuelEntry.date || '',
+            gallons: editFuelEntry.gallons != null ? String(editFuelEntry.gallons) : '',
+            price_per_gallon: editFuelEntry.price_per_gallon != null ? String(editFuelEntry.price_per_gallon) : '',
+            total_cost: editFuelEntry.total_cost != null ? String(editFuelEntry.total_cost) : '',
+            odometer: editFuelEntry.odometer != null ? String(editFuelEntry.odometer) : '',
+            station: editFuelEntry.station || '',
+            notes: editFuelEntry.notes || '',
+          }}
           onClose={() => setEditFuelEntry(null)}
-          align="center"
-          footer={
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setEditFuelEntry(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
-              <button type="button" onClick={saveEditFuel} disabled={editFuelSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
-                {editFuelSaving ? 'Saving...' : 'Save Changes'}
-              </button>
-            </div>
-          }
-        >
-          <div className="space-y-3">
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Date</label>
-                <input type="date" value={editFuel.date} onChange={e => setEditFuel(f => ({ ...f, date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Gallons</label>
-                <input type="number" inputMode="decimal" step="0.001" value={editFuel.gallons} onChange={e => handleEditFuelField('gallons', e.target.value)}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Price per Gallon</label>
-                <input type="number" inputMode="decimal" step="0.001" value={editFuel.price_per_gallon} onChange={e => handleEditFuelField('price_per_gallon', e.target.value)}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[#888] text-xs uppercase tracking-wide font-mono">Total Cost ($)</label>
-                  <button onClick={() => {
-                    const g = parseFloat(editFuel.gallons), p = parseFloat(editFuel.price_per_gallon);
-                    if (!isNaN(g) && !isNaN(p)) setEditFuel(f => ({ ...f, total_cost: (g * p).toFixed(2) }));
-                    setEditFuelAutoCalc(true);
-                  }} className="text-[#f0a050] text-xs font-semibold font-mono">Recalculate total</button>
-                </div>
-                <input type="number" inputMode="decimal" step="0.01" value={editFuel.total_cost}
-                  onChange={e => { setEditFuel(f => ({ ...f, total_cost: e.target.value })); setEditFuelAutoCalc(false); }}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Odometer Log</label>
-                <input type="number" inputMode="numeric" value={editFuel.odometer} onChange={e => setEditFuel(f => ({ ...f, odometer: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Station</label>
-                <PlacesInput value={editFuel.station} onChange={v => setEditFuel(f => ({ ...f, station: v }))} placeholder="Search gas stations..." />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Notes</label>
-                <input type="text" value={editFuel.notes} onChange={e => setEditFuel(f => ({ ...f, notes: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-            </div>
-        </Modal>
+          onSaved={fetchAll}
+        />
       )}
 
       {/* Edit Maintenance Modal */}
@@ -1060,38 +722,15 @@ export default function VehiclePage() {
           }
         >
           <div className="space-y-3">
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Date</label>
-                <input type="date" value={editMaint.date} onChange={e => setEditMaint(f => ({ ...f, date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Service Classification</label>
-                <select value={editMaint.service_type} onChange={e => setEditMaint(f => ({ ...f, service_type: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050] text-left bg-no-repeat">
-                  {SERVICE_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Odometer Mileage</label>
-                <input type="number" inputMode="numeric" value={editMaint.mileage} onChange={e => setEditMaint(f => ({ ...f, mileage: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Grand Cost Total ($)</label>
-                <input type="number" inputMode="decimal" step="0.01" value={editMaint.cost} onChange={e => setEditMaint(f => ({ ...f, cost: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Facility Shop</label>
-                <PlacesInput value={editMaint.shop} onChange={v => setEditMaint(f => ({ ...f, shop: v }))} placeholder="Search shops..." />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Service Order Notes</label>
-                <input type="text" value={editMaint.notes} onChange={e => setEditMaint(f => ({ ...f, notes: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-            </div>
+            <FormSection>
+              <FormRow label="Date" type="date" value={editMaint.date} onChange={(value) => setEditMaint(f => ({ ...f, date: value }))} />
+              <FormRow label="Service" type="select" value={editMaint.service_type} onChange={(value) => setEditMaint(f => ({ ...f, service_type: value }))} options={SERVICE_TYPES} />
+              <FormRow label="Mileage" type="number" inputMode="numeric" value={editMaint.mileage} onChange={(value) => setEditMaint(f => ({ ...f, mileage: value }))} />
+              <FormRow label="Cost ($)" type="number" inputMode="decimal" step="0.01" value={editMaint.cost} onChange={(value) => setEditMaint(f => ({ ...f, cost: value }))} />
+              <PlacesInput label="Shop" value={editMaint.shop} onChange={(value) => setEditMaint(f => ({ ...f, shop: value }))} placeholder="Search shops..." />
+              <FormRow label="Notes" value={editMaint.notes} onChange={(value) => setEditMaint(f => ({ ...f, notes: value }))} />
+            </FormSection>
+          </div>
         </Modal>
       )}
 
