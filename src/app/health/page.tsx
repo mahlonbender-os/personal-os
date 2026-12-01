@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import PullToRefresh from '@/components/PullToRefresh';
 import HealthTrends from '@/components/health/HealthTrends';
+import { formatEasternWeekday } from '@/lib/dates';
 import { clearStorageKeys, freshFetch } from '@/lib/freshFetch';
 
 interface HealthLog {
@@ -50,6 +51,8 @@ function HealthPageInner() {
   const tabFromUrl: HealthTab = searchParams.get('tab') === 'trends' ? 'trends' : 'today';
   const [activeTab, setActiveTab] = useState<HealthTab>(tabFromUrl);
   const [log, setLog] = useState<HealthLog | null>(null);
+  const [asOf, setAsOf] = useState<string | null>(null);
+  const [isToday, setIsToday] = useState(false);
   const [history, setHistory] = useState<HealthLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -82,9 +85,17 @@ function HealthPageInner() {
         const data = await res.json();
         const latestLog = data.log || data.latest || null;
         const historicalData = Array.isArray(data.history) ? data.history : [];
+        const nextAsOf = data.asOf || latestLog?.log_date || null;
+        const nextIsToday = data.isToday === true;
         setLog(latestLog);
+        setAsOf(nextAsOf);
+        setIsToday(nextIsToday);
         setHistory(historicalData);
-        localStorage.setItem('health-module-latest', JSON.stringify(latestLog));
+        localStorage.setItem('health-module-latest-v2', JSON.stringify({
+          log: latestLog,
+          asOf: nextAsOf,
+          isToday: nextIsToday,
+        }));
         localStorage.setItem('health-module-history', JSON.stringify(historicalData));
       }
     } catch (err) {
@@ -95,19 +106,27 @@ function HealthPageInner() {
   }, []);
 
   useEffect(() => {
-    const cachedLatest = localStorage.getItem('health-module-latest');
+    const cachedLatest = localStorage.getItem('health-module-latest-v2');
     const cachedHistory = localStorage.getItem('health-module-history');
     if (cachedLatest && cachedHistory) {
-      setLog(JSON.parse(cachedLatest));
-      setHistory(JSON.parse(cachedHistory));
-      setLoading(false);
+      try {
+        const parsed = JSON.parse(cachedLatest);
+        const cachedLog = parsed && typeof parsed === 'object' && 'log' in parsed ? parsed.log : null;
+        setLog(cachedLog);
+        setAsOf(parsed?.asOf ?? cachedLog?.log_date ?? null);
+        setIsToday(parsed?.isToday === true);
+        setHistory(JSON.parse(cachedHistory));
+        setLoading(false);
+      } catch {
+        // A bad cache falls through to the network read.
+      }
     }
     fetchHealthData(false);
   }, [fetchHealthData]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    clearStorageKeys(['health-module-latest', 'health-module-history', 'health-trends-v1']);
+    clearStorageKeys(['health-module-latest', 'health-module-latest-v2', 'health-module-history', 'health-trends-v1']);
     setRefreshCount((c) => c + 1);
     try {
       await fetchHealthData(true);
@@ -116,11 +135,8 @@ function HealthPageInner() {
     }
   };
 
-  const dateStr = log?.log_date
-    ? new Date(log.log_date + 'T00:00:00').toLocaleDateString('en-US', {
-        weekday: 'short', month: 'short', day: 'numeric',
-      })
-    : '';
+  const datedLabel = asOf ? formatEasternWeekday(asOf) : '';
+  const dateStr = !log || !datedLabel ? '' : isToday ? datedLabel : `As of ${datedLabel}`;
 
   const last7Days = history.slice(0, 7);
 

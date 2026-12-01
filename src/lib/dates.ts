@@ -61,3 +61,57 @@ export function formatEasternMonthDay(value: string): string {
     day: 'numeric',
   });
 }
+
+/** "Mon, Nov 30" from YYYY-MM-DD. 17:00 UTC keeps the Eastern weekday on the same calendar day. */
+export function formatEasternWeekday(value: string): string {
+  const day = String(value || '').slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return value;
+  const stamp = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 17, 0, 0));
+  return stamp.toLocaleDateString('en-US', {
+    timeZone: 'America/New_York',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function formatEasternDay(date: Date): string | null {
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('sv-SE', { timeZone: 'America/New_York' });
+}
+
+/** Turn a "±0500" / "±05:00" / "Z" suffix into an ISO offset. */
+function normalizeOffset(offset: string): string | null {
+  if (!offset) return null;
+  if (offset === 'Z' || offset === 'z') return 'Z';
+  const match = /^([+-])(\d{2}):?(\d{2})$/.exec(offset);
+  if (!match) return null;
+  return `${match[1]}${match[2]}:${match[3]}`;
+}
+
+/**
+ * Calendar day in America/New_York for one Health Auto Export timestamp.
+ * UTC ISO strings are converted to Eastern. A local
+ * "YYYY-MM-DD HH:mm:ss -0500" string uses that offset, then the instant
+ * is formatted in Eastern. A bare YYYY-MM-DD is kept as written.
+ */
+export function easternDateFromHealthPoint(raw: unknown): string | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return formatEasternDay(new Date(raw));
+  if (raw instanceof Date) return formatEasternDay(raw);
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim();
+  if (!value) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(.*)$/.exec(value);
+  if (match) {
+    const datePart = match[1];
+    const timePart = match[2].length === 5 ? `${match[2]}:00` : match[2];
+    const offset = normalizeOffset(match[3].trim());
+    if (!offset) return datePart;
+    return formatEasternDay(new Date(`${datePart}T${timePart}${offset}`)) ?? datePart;
+  }
+
+  return formatEasternDay(new Date(value));
+}
