@@ -1,9 +1,20 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { easternDateFromHealthPoint, easternToday } from '@/lib/dates';
 
 export const dynamic = 'force-dynamic';
 
 const USER_ID = 'b0572935-26c9-44b5-8645-229bf5b78743';
+
+const NON_METRIC_FIELDS = new Set(['user_id', 'log_date', 'source', 'raw_payload']);
+
+function hasAnyMappedMetric(record: object): boolean {
+  return Object.entries(record).some(([key, value]) => {
+    if (NON_METRIC_FIELDS.has(key)) return false;
+    if (typeof value === 'number') return Number.isFinite(value);
+    return value !== null && value !== undefined && value !== '';
+  });
+}
 
 export async function POST(request: Request) {
   // ── Auth ──────────────────────────────────────────────────
@@ -53,7 +64,7 @@ export async function POST(request: Request) {
     for (const metric of metrics) {
       const name: string = metric.name;
       for (const point of (metric.data || [])) {
-        const dateStr: string = point.date?.substring(0, 10);
+        const dateStr = easternDateFromHealthPoint(point?.date);
         if (!dateStr) continue;
         if (!dateMap[dateStr]) dateMap[dateStr] = {};
         if (!dateMap[dateStr][name]) dateMap[dateStr][name] = [];
@@ -160,6 +171,8 @@ export async function POST(request: Request) {
         vo2_max:          num(qtyLatest('vo2_max')),
       };
 
+      if (!hasAnyMappedMetric(record)) continue;
+
       const { error } = await supabase
         .from('health_logs')
         .upsert(record, { onConflict: 'user_id,log_date' });
@@ -182,13 +195,7 @@ export async function POST(request: Request) {
 
   // ── Legacy flat format (old iOS Shortcut) ─────────────────
   const rawDate = body.date ?? body.log_date ?? '';
-  let logDate: string;
-  const parsed = new Date(rawDate);
-  if (rawDate && !isNaN(parsed.getTime())) {
-    logDate = parsed.toISOString().split('T')[0];
-  } else {
-    logDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' });
-  }
+  const logDate = easternDateFromHealthPoint(rawDate) ?? easternToday();
 
   const record = {
     user_id:     USER_ID,
@@ -242,6 +249,10 @@ export async function POST(request: Request) {
     carbs_g:                  num(body.carbs_g,    body.dietaryCarbohydrates),
     fat_g:                    num(body.fat_g,      body.dietaryFatTotal),
   };
+
+  if (!hasAnyMappedMetric(record)) {
+    return NextResponse.json({ ok: true, skipped: true, log_date: logDate, source: 'apple_watch_shortcut' });
+  }
 
   const { error } = await supabase
     .from('health_logs')

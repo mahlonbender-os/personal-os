@@ -6,7 +6,7 @@ import PullToRefresh from '@/components/PullToRefresh';
 import NewsCard from '@/components/command-center/NewsCard';
 import Modal from '@/components/Modal';
 import { clearStoragePrefix, freshFetch } from '@/lib/freshFetch';
-import { formatEasternMonthDay } from '@/lib/dates';
+import { formatEasternMonthDay, formatEasternWeekday } from '@/lib/dates';
 
 const CC_CARDS = ['health', 'finance', 'investments', 'calendar', 'tasks', 'vehicle', 'weather', 'news'] as const;
 
@@ -174,10 +174,12 @@ function HealthCard({ refreshCount, onDone }: { refreshCount: number; onDone: (e
   useEffect(()=>{
     let active = true;
     const fresh = refreshCount > 0;
-    if (!fresh) { try{const c=localStorage.getItem('cc_health_v1');if(c){setData(JSON.parse(c));setReady(true);}}catch{} }
+    if (!fresh) { try{const c=localStorage.getItem('cc_health_v2');if(c){setData(JSON.parse(c));setReady(true);}}catch{} }
     freshFetch('/api/health/latest', { fresh }).then(r=>r.json()).then(d=>{
       if (!active) return;
-      setData(d.log||null);try{localStorage.setItem('cc_health_v1',JSON.stringify(d.log||null));}catch{}
+      const log=d.log||null;
+      const next=log?{...log,asOf:d.asOf??log.log_date??null,isToday:d.isToday===true}:null;
+      setData(next);try{localStorage.setItem('cc_health_v2',JSON.stringify(next));}catch{}
     }).catch(()=>{}).finally(()=>{ if (!active) return; setReady(true); if (fresh) onDone(refreshCount, 'health'); });
     return () => { active = false; };
   },[refreshCount, onDone]);
@@ -187,7 +189,8 @@ function HealthCard({ refreshCount, onDone }: { refreshCount: number; onDone: (e
   const stand=data?.stand_hours??0;
   const hr=Math.round(parseFloat(String(data?.heart_rate_avg??data?.resting_heart_rate??0)));
   const stepPct=Math.min((steps/10000)*100,100);
-  const dateStr=data?.log_date?new Date(data.log_date+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}):'';
+  const day=data?.asOf||data?.log_date||'';
+  const dateStr=day?(data?.isToday===false?`As of ${formatEasternWeekday(day)}`:formatEasternMonthDay(day)):'';
   if (!ready && !data) {
     return (
       <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 animate-pulse">
@@ -481,7 +484,7 @@ export default function CommandCenterCards() {
   const handleRefresh=useCallback(()=>{
     setSyncing(true);
     try{
-      ['cc_health_v1','cc_finance_v1','cc_finance_v2','cc_finance_v3','cc_calendar_v1','cc_tasks_v1','cc_weather_v1','cc_knox_v2','cc_investments_v1','cc_investments_v2','cc_vehicle_v1','news_articles_v2'].forEach(k=>localStorage.removeItem(k));
+      ['cc_health_v1','cc_health_v2','cc_finance_v1','cc_finance_v2','cc_finance_v3','cc_calendar_v1','cc_tasks_v1','cc_weather_v1','cc_knox_v2','cc_investments_v1','cc_investments_v2','cc_vehicle_v1','news_articles_v2'].forEach(k=>localStorage.removeItem(k));
       clearStoragePrefix('finance_');
     }catch{}
     const epoch = epochRef.current + 1;
