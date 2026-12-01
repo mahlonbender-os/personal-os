@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Modal from '@/components/Modal';
+import { FormError, FormSection } from '@/components/form/FormSection';
+import { FormRow } from '@/components/form/FormRow';
 
 interface Task {
   id: string;
@@ -72,42 +74,20 @@ export default function EditTaskModal({ task, taskListId, onClose, onSaved }: Pr
         </button>
       }
     >
-      <div className="space-y-4">
-        <div>
-          <label className="text-[#888] text-xs uppercase tracking-wider mb-1 block">Title</label>
-          <input
-            type="text"
-            value={title}
-            onChange={e => setTitle(e.target.value)}
-            placeholder="Task title"
-            className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-4 py-3 text-white text-base placeholder-[#555] focus:outline-none focus:border-[#f0a050]"
-          />
-        </div>
-        <div>
-          <label className="text-[#888] text-xs uppercase tracking-wider mb-1 block">Notes</label>
-          <textarea
-            value={notes}
-            onChange={e => setNotes(e.target.value)}
-            placeholder="Add notes…"
-            rows={3}
-            className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-4 py-3 text-white text-base placeholder-[#555] focus:outline-none focus:border-[#f0a050] resize-none"
-          />
-        </div>
-        <div>
-          <label className="text-[#888] text-xs uppercase tracking-wider mb-1 block">Due Date</label>
-          <input
-            type="date"
-            value={due}
-            onChange={e => setDue(e.target.value)}
-            className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-4 py-3 text-white text-base focus:outline-none focus:border-[#f0a050] [color-scheme:dark]"
-          />
-          {due && (
-            <button type="button" onClick={() => setDue('')} className="text-[#ef4444] text-xs mt-1">
+      <div className="space-y-3">
+        <FormSection>
+          <FormRow label="Title" value={title} placeholder="Task title" onChange={setTitle} />
+          <FormRow label="Due" type="date" value={due} onChange={setDue} />
+          {due ? (
+            <button type="button" onClick={() => setDue('')} className="w-full border-t border-white/10 px-4 py-2 text-left text-xs text-[#ef4444]">
               Clear due date
             </button>
-          )}
-        </div>
-        {error && <p className="text-[#ef4444] text-sm">{error}</p>}
+          ) : null}
+        </FormSection>
+        <FormSection>
+          <FormRow label="Notes" type="textarea" rows={3} value={notes} placeholder="Add notes…" onChange={setNotes} />
+        </FormSection>
+        <FormError>{error}</FormError>
       </div>
     </Modal>
   );

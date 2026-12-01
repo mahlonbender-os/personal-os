@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import PullToRefresh from '@/components/PullToRefresh';
 import NewsCard from '@/components/command-center/NewsCard';
-import Modal from '@/components/Modal';
+import FuelLogForm from '@/components/FuelLogForm';
 import { clearStoragePrefix, freshFetch } from '@/lib/freshFetch';
 import { formatEasternMonthDay, formatEasternWeekday } from '@/lib/dates';
 
@@ -44,7 +44,6 @@ function readCcFinance(): {cf:{income:number;expenses:number;net:number}|null;bi
 }
 function getGreeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
 function formatDay() { return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); }
-function today() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' }); }
 function daysUntil(d: string | null | undefined): number | null { if (!d) return null; const now = new Date(); now.setHours(0,0,0,0); return Math.round((new Date(d+'T00:00:00').getTime()-now.getTime())/86400000); }
 function dueDateColor(days: number | null): string { if (days===null) return '#555'; if (days<0) return '#ef4444'; if (days<=14) return '#f0a050'; if (days<=30) return '#f59e0b'; return '#22c55e'; }
 function fmtShort(d: string) { return new Date(d+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}); }
@@ -80,89 +79,6 @@ function ActivityRings({ calories, minutes, standHours }: { calories:number; min
 
 function SectionLabel({children}: {children: React.ReactNode}) {
   return <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest px-1">{children}</p>;
-}
-
-// ─── Mini Modal Shell ─────────────────────────────────────────────────────────
-
-function MiniModal({ title, onClose, onSave, saving, children, error }: { title:string; onClose:()=>void; onSave:()=>void; saving:boolean; children:React.ReactNode; error?:string }) {
-  return (
-    <Modal
-      title={title}
-      onClose={onClose}
-      headerRight={
-        <button type="button" onClick={onSave} disabled={saving} className="text-base font-semibold text-[#f0a050] disabled:opacity-40">{saving?'Saving…':'Save'}</button>
-      }
-    >
-      <div className="space-y-3">{children}{error&&<p className="text-[#ef4444] text-xs px-1 font-mono">{error}</p>}</div>
-    </Modal>
-  );
-}
-
-function ModalRow({label, children}: {label:string; children:React.ReactNode}) {
-  return (
-    <div className="flex items-center px-4 py-3 border-b border-white/10 last:border-0">
-      <span className="text-sm text-[#888] w-28 flex-shrink-0">{label}</span>
-      <div className="flex-1 flex justify-end">{children}</div>
-    </div>
-  );
-}
-
-function ModalInput({value, onChange, type='text', placeholder='', inputMode}: {value:string; onChange:(v:string)=>void; type?:string; placeholder?:string; inputMode?: 'decimal' | 'numeric'}) {
-  return <input type={type} inputMode={inputMode} value={value} placeholder={placeholder} onChange={e=>onChange(e.target.value)} className="bg-transparent text-base text-white text-right outline-none placeholder-[#444] w-full"/>;
-}
-
-function ModalSelect({value, onChange, options}: {value:string; onChange:(v:string)=>void; options:string[]}) {
-  return (
-    <select value={value} onChange={e=>onChange(e.target.value)} className="bg-transparent text-base text-white text-right outline-none appearance-none bg-[#2c2c2e] w-full">
-      <option value="" className="bg-[#2c2c2e]">Select…</option>
-      {options.map(o=><option key={o} value={o} className="bg-[#2c2c2e]">{o}</option>)}
-    </select>
-  );
-}
-
-// ─── Quick Fuel Modal ─────────────────────────────────────────────────────────
-
-function FuelModal({onClose, onSaved}: {onClose:()=>void; onSaved:()=>void}) {
-  const [form,setForm]=useState({date:today(),gallons:'',price_per_gallon:'',total_cost:'',odometer:'',station:''});
-  const [saving,setSaving]=useState(false); const [error,setError]=useState('');
-  function set(k:string,v:string){setForm(f=>({...f,[k]:v}));}
-
-  useEffect(()=>{
-    if(!form.gallons||!form.price_per_gallon) return;
-    const total=parseFloat(form.gallons)*parseFloat(form.price_per_gallon);
-    if(!isNaN(total)) setForm(f=>({...f,total_cost:total.toFixed(2)}));
-  },[form.gallons,form.price_per_gallon]);
-
-  async function handleSave(){
-    setError('');
-    if(!form.gallons||!form.total_cost){setError('Gallons and total are required');return;}
-    setSaving(true);
-    try {
-      const res=await fetch('/api/vehicle/fuel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-        date:form.date,
-        gallons:parseFloat(form.gallons),
-        price_per_gallon:form.price_per_gallon?parseFloat(form.price_per_gallon):null,
-        total_cost:parseFloat(form.total_cost),
-        odometer:form.odometer?parseInt(form.odometer):null,
-        station:form.station||null,
-      })});
-      if(!res.ok){const d=await res.json();throw new Error(d.error||'Failed');}
-      onSaved(); onClose();
-    } catch(e:any){setError(e.message);}
-    finally{setSaving(false);}
-  }
-  return (
-    <MiniModal title="Log Fuel" onClose={onClose} onSave={handleSave} saving={saving} error={error}>
-      <div className="rounded-xl bg-[#2c2c2e] overflow-hidden">
-        <ModalRow label="Date"><ModalInput type="date" value={form.date} onChange={v=>set('date',v)}/></ModalRow>
-        <ModalRow label="Gallons"><ModalInput type="number" inputMode="decimal" value={form.gallons} onChange={v=>set('gallons',v)} placeholder="0.000"/></ModalRow>
-        <ModalRow label="Price/gal ($)"><ModalInput type="number" inputMode="decimal" value={form.price_per_gallon} onChange={v=>set('price_per_gallon',v)} placeholder="3.499"/></ModalRow>
-        <ModalRow label="Total ($)"><ModalInput type="number" inputMode="decimal" value={form.total_cost} onChange={v=>set('total_cost',v)} placeholder="Auto-calc"/></ModalRow>
-        <ModalRow label="Odometer"><ModalInput type="number" inputMode="numeric" value={form.odometer} onChange={v=>set('odometer',v)} placeholder="Optional"/></ModalRow>
-        <ModalRow label="Station"><ModalInput value={form.station} onChange={v=>set('station',v)} placeholder="Optional"/></ModalRow>
-      </div>
-    </MiniModal>
-  );
 }
 
 // ─── Health Card ──────────────────────────────────────────────────────────────
@@ -547,7 +463,7 @@ export default function CommandCenterCards() {
         </div>
       </div>
 
-      {modal==='fuel'&&<FuelModal onClose={()=>setModal(null)} onSaved={()=>setModal(null)}/>}
+      {modal==='fuel'&&<FuelLogForm title="Log Fuel" onClose={()=>setModal(null)} />}
     </>
   );
 }

@@ -19,9 +19,10 @@ interface Props {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  label?: string;
 }
 
-export default function LocationAutocomplete({ value, onChange, placeholder = 'Location' }: Props) {
+export default function LocationAutocomplete({ value, onChange, placeholder = 'Location', label = 'Location' }: Props) {
   const [input, setInput] = useState(value);
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -123,23 +124,24 @@ export default function LocationAutocomplete({ value, onChange, placeholder = 'L
   };
 
   return (
-    <div ref={containerRef}>
-      <div className="flex items-center px-4 py-3.5">
+    <div ref={containerRef} className="min-w-0 border-b border-white/10 last:border-b-0">
+      <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+        <span className="w-28 shrink-0 text-sm leading-tight text-[#888]">{label}</span>
         <input
           type="text"
           value={input}
           onChange={(e) => handleInputChange(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 bg-transparent text-base text-white placeholder-[#555] outline-none"
+          className="min-w-0 flex-1 bg-transparent text-right text-base text-white outline-none placeholder-[#444]"
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
         />
         {loading && (
-          <div className="w-4 h-4 border-2 border-[#333] border-t-[#f0a050] rounded-full animate-spin ml-2 shrink-0" />
+          <div className="ml-2 h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-[#333] border-t-[#f0a050]" />
         )}
         {input && !loading && (
-          <button type="button" onClick={handleClear} className="ml-2 shrink-0 text-[#888]">
+          <button type="button" onClick={handleClear} className="ml-1 shrink-0 text-[#888]" aria-label="Clear location">
             <X className="w-4 h-4" />
           </button>
         )}

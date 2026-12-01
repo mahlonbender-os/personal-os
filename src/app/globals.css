@@ -75,6 +75,39 @@ input, select, textarea {
   font-size: 16px;
 }
 
+/* iOS date/time controls ignore width unless appearance is cleared, and their
+   inner value can stick out past the row. Keep them inside the value column. */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  display: block;
+  color-scheme: dark;
+  height: 1.5rem;
+  min-height: 1.5rem;
+  line-height: 1.5rem;
+}
+
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value {
+  text-align: right;
+  min-width: 0;
+  height: 1.5rem;
+  line-height: 1.5rem;
+}
+
+input[type="date"]::-webkit-datetime-edit,
+input[type="time"]::-webkit-datetime-edit,
+input[type="datetime-local"]::-webkit-datetime-edit {
+  min-width: 0;
+  padding: 0;
+}
+
 /* Dialog overlays stay inside the phone, including the home-indicator area. */
 div.fixed.inset-0.z-50 {
   padding-top: max(0.75rem, env(safe-area-inset-top));

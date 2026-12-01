@@ -5,8 +5,10 @@ import {
   easternToday,
   easternYearMonth,
   firstApr,
+  helocAsOf,
   helocBalance,
   helocDebt,
+  isHelocPaycheck,
   normName,
 } from '@/lib/financeSheet';
 import { num, readTransactions, readWorkbook, serviceClient } from '@/lib/financeRead';
@@ -40,9 +42,9 @@ export async function GET(request: Request) {
     const monthStart = `${month}-01`;
     const end = monthEnd(month);
 
-    let helocRate = 8.5;
+    let helocRate: number | null = null;
     let currentBalance = 0;
-    let creditLimit = 0;
+    let creditLimit: number | null = null;
     let breeHelocShare = 0;
     let mahlonHelocShare = 0;
     let dataSource = 'finance_sheet';
@@ -54,9 +56,9 @@ export async function GET(request: Request) {
       const debt = helocDebt(book);
       const apr = firstApr(debt?.apr);
       if (apr != null) helocRate = apr;
-      if (debt?.creditLimit) creditLimit = debt.creditLimit;
-      breeHelocShare = book.latestBalance?.breeHelocShare || 0;
-      mahlonHelocShare = book.latestBalance?.mahlonHelocShare || 0;
+      if (debt && debt.creditLimit != null) creditLimit = debt.creditLimit;
+      breeHelocShare = book.latestBalance?.breeHelocShare ?? 0;
+      mahlonHelocShare = book.latestBalance?.mahlonHelocShare ?? 0;
     } else {
       dataSource = 'home_profile';
       const supabase = serviceClient();
@@ -65,9 +67,11 @@ export async function GET(request: Request) {
         .select('heloc_interest_rate, heloc_current_balance, heloc_credit_limit')
         .eq('user_id', USER_ID)
         .maybeSingle();
-      if (home?.heloc_credit_limit) creditLimit = num(home.heloc_credit_limit);
-      if (home?.heloc_interest_rate) helocRate = num(home.heloc_interest_rate);
-      if (home?.heloc_current_balance) currentBalance = Math.abs(num(home.heloc_current_balance));
+      if (home?.heloc_credit_limit != null && String(home.heloc_credit_limit) !== '') creditLimit = num(home.heloc_credit_limit);
+      if (home?.heloc_interest_rate != null && String(home.heloc_interest_rate) !== '') helocRate = num(home.heloc_interest_rate);
+      if (home?.heloc_current_balance != null && String(home.heloc_current_balance) !== '') {
+        currentBalance = Math.abs(num(home.heloc_current_balance));
+      }
     }
 
     const txs = (await readTransactions(session.accessToken, fresh))
@@ -76,17 +80,17 @@ export async function GET(request: Request) {
 
     let totalIncomeDeposited = 0;
     let interestShieldedThisMonth = 0;
-    const annualRate = helocRate > 1 ? helocRate / 100 : helocRate;
+    const annualRate = helocRate == null ? 0 : (helocRate > 1 ? helocRate / 100 : helocRate);
     const dailyRate = annualRate / 365;
 
     for (const tx of txs) {
-      if (tx.amount <= 0) continue;
+      if (!isHelocPaycheck(tx)) continue;
       totalIncomeDeposited += tx.amount;
       interestShieldedThisMonth += tx.amount * dailyRate * daysBetween(tx.date, end);
     }
 
     return NextResponse.json({
-      helocRate: helocRate > 1 ? helocRate : helocRate * 100,
+      helocRate: helocRate == null ? null : (helocRate > 1 ? helocRate : helocRate * 100),
       currentBalance,
       creditLimit,
       breeHelocShare,
@@ -96,7 +100,7 @@ export async function GET(request: Request) {
       estimatedDailyAccrual: currentBalance * dailyRate,
       cycleDateRange: { start: monthStart, end },
       dataSource,
-      asOf: book?.latestBalance?.date || today,
+      asOf: (book ? helocAsOf(book) : null) || today,
     }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error('[heloc-shield]', error instanceof Error ? error.message : error);

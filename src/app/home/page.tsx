@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import PullToRefresh from '@/components/PullToRefresh';
 import Modal from '@/components/Modal';
+import { FormSection } from '@/components/form/FormSection';
+import { FormRow, FormToggle } from '@/components/form/FormRow';
 import { clearStorageKeys, freshFetch } from '@/lib/freshFetch';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -64,7 +66,7 @@ interface Project {
 
 const TABS = ['Profile', 'Maintenance', 'Projects'];
 const CACHE_PROFILE = 'home-profile-v2';
-const CACHE_BALANCES = 'home-balances-v1';
+const CACHE_BALANCES = 'home-balances-v2';
 const CACHE_MAINTENANCE = 'home-maintenance-v1';
 const CACHE_PROJECTS = 'home-projects-v1';
 
@@ -762,77 +764,27 @@ export default function HomePage() {
           }
         >
           <div className="space-y-3">
-
-              {/* Property */}
-              <p className="text-[#555] text-xs font-semibold uppercase tracking-wider">Property</p>
-              {[
-                { key: 'address', label: 'Address', type: 'text', inputMode: undefined },
-                { key: 'purchase_date', label: 'Purchase Date', type: 'date', inputMode: undefined },
-                { key: 'purchase_price', label: 'Purchase Price', type: 'number', inputMode: 'decimal' as const },
-              ].map(({ key, label, type, inputMode }) => (
-                <div key={key}>
-                  <label className="text-[#888] text-xs block mb-1">{label}</label>
-                  <input
-                    type={type}
-                    inputMode={inputMode}
-                    value={(editProfileForm as any)[key] ?? ''}
-                    onChange={(e) => setEditProfileForm({ ...editProfileForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
-                  />
-                </div>
-              ))}
-
-              {/* HELOC */}
-              <p className="text-[#555] text-xs font-semibold uppercase tracking-wider pt-2">HELOC</p>
-              {[
-                { key: 'heloc_lender', label: 'Lender', type: 'text', inputMode: undefined },
-                { key: 'heloc_credit_limit', label: 'Credit Limit', type: 'number', inputMode: 'decimal' as const },
-                { key: 'heloc_interest_rate', label: 'Interest Rate (%)', type: 'number', inputMode: 'decimal' as const },
-                { key: 'heloc_draw_period_end', label: 'Draw Period End', type: 'date', inputMode: undefined },
-              ].map(({ key, label, type, inputMode }) => (
-                <div key={key}>
-                  <label className="text-[#888] text-xs block mb-1">{label}</label>
-                  <input
-                    type={type}
-                    inputMode={inputMode}
-                    value={(editProfileForm as any)[key] ?? ''}
-                    onChange={(e) => setEditProfileForm({ ...editProfileForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
-                  />
-                </div>
-              ))}
-
-              {/* Mortgage */}
-              <p className="text-[#555] text-xs font-semibold uppercase tracking-wider pt-2">Mortgage</p>
-              {[
-                { key: 'mortgage_lender', label: 'Lender', type: 'text', inputMode: undefined },
-                { key: 'mortgage_original_balance', label: 'Starting Balance', type: 'number', inputMode: 'decimal' as const },
-                { key: 'mortgage_interest_rate', label: 'Interest Rate (%)', type: 'number', inputMode: 'decimal' as const },
-                { key: 'mortgage_payoff_date', label: 'Est. Payoff Date', type: 'date', inputMode: undefined },
-              ].map(({ key, label, type, inputMode }) => (
-                <div key={key}>
-                  <label className="text-[#888] text-xs block mb-1">{label}</label>
-                  <input
-                    type={type}
-                    inputMode={inputMode}
-                    value={(editProfileForm as any)[key] ?? ''}
-                    onChange={(e) => setEditProfileForm({ ...editProfileForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
-                  />
-                </div>
-              ))}
-
-              <p className="text-[#333] text-xs">Current balances and home value pull live from Finance.</p>
-
-              <div>
-                <label className="text-[#888] text-xs block mb-1">Notes</label>
-                <textarea
-                  value={editProfileForm.notes ?? ''}
-                  onChange={(e) => setEditProfileForm({ ...editProfileForm, notes: e.target.value })}
-                  rows={3}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050] resize-none"
-                />
-              </div>
+              <FormSection title="Property">
+                <FormRow label="Address" value={editProfileForm.address ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, address: value })} />
+                <FormRow label="Purchased" type="date" value={editProfileForm.purchase_date ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, purchase_date: value })} />
+                <FormRow label="Price" type="number" inputMode="decimal" value={editProfileForm.purchase_price ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, purchase_price: value })} />
+              </FormSection>
+              <FormSection title="HELOC">
+                <FormRow label="Lender" value={editProfileForm.heloc_lender ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, heloc_lender: value })} />
+                <FormRow label="Limit" type="number" inputMode="decimal" value={editProfileForm.heloc_credit_limit ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, heloc_credit_limit: value })} />
+                <FormRow label="Rate (%)" type="number" inputMode="decimal" value={editProfileForm.heloc_interest_rate ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, heloc_interest_rate: value })} />
+                <FormRow label="Draw ends" type="date" value={editProfileForm.heloc_draw_period_end ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, heloc_draw_period_end: value })} />
+              </FormSection>
+              <FormSection title="Mortgage">
+                <FormRow label="Lender" value={editProfileForm.mortgage_lender ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, mortgage_lender: value })} />
+                <FormRow label="Start bal." type="number" inputMode="decimal" value={editProfileForm.mortgage_original_balance ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, mortgage_original_balance: value })} />
+                <FormRow label="Rate (%)" type="number" inputMode="decimal" value={editProfileForm.mortgage_interest_rate ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, mortgage_interest_rate: value })} />
+                <FormRow label="Payoff" type="date" value={editProfileForm.mortgage_payoff_date ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, mortgage_payoff_date: value })} />
+              </FormSection>
+              <p className="text-[#333] text-xs px-1">Current balances and home value pull live from Finance.</p>
+              <FormSection>
+                <FormRow label="Notes" type="textarea" rows={3} value={editProfileForm.notes ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, notes: value })} />
+              </FormSection>
             </div>
         </Modal>
       )}
@@ -855,85 +807,22 @@ export default function HomePage() {
           }
         >
           <div className="space-y-3">
-              <div>
-                <label className="text-[#888] text-xs block mb-1">Title *</label>
-                <input
-                  type="text"
-                  value={maintenanceForm.title ?? ''}
-                  onChange={(e) => setMaintenanceForm({ ...maintenanceForm, title: e.target.value })}
-                  placeholder="e.g. Replace HVAC filter"
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
-                />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs block mb-1">Category</label>
-                <select
-                  value={maintenanceForm.category ?? ''}
-                  onChange={(e) => setMaintenanceForm({ ...maintenanceForm, category: e.target.value })}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
-                >
-                  <option value="">Select category</option>
-                  {MAINTENANCE_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-              {[
-                { key: 'due_date', label: 'Due Date', type: 'date', inputMode: undefined },
-                { key: 'completed_date', label: 'Completed Date', type: 'date', inputMode: undefined },
-                { key: 'cost', label: 'Cost', type: 'number', inputMode: 'decimal' as const },
-                { key: 'contractor', label: 'Contractor / Shop', type: 'text', inputMode: undefined },
-              ].map(({ key, label, type, inputMode }) => (
-                <div key={key}>
-                  <label className="text-[#888] text-xs block mb-1">{label}</label>
-                  <input
-                    type={type}
-                    inputMode={inputMode}
-                    value={(maintenanceForm as any)[key] ?? ''}
-                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
-                  />
-                </div>
-              ))}
-              <div>
-                <label className="text-[#888] text-xs block mb-1">Notes</label>
-                <textarea
-                  value={maintenanceForm.notes ?? ''}
-                  onChange={(e) => setMaintenanceForm({ ...maintenanceForm, notes: e.target.value })}
-                  rows={2}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050] resize-none"
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#888] text-sm">Mark Complete</span>
-                <button
-                  onClick={() => setMaintenanceForm({ ...maintenanceForm, is_complete: !maintenanceForm.is_complete })}
-                  className={`w-11 h-6 rounded-full transition-colors ${maintenanceForm.is_complete ? 'bg-[#22c55e]' : 'bg-[#333]'}`}
-                >
-                  <div className={`w-5 h-5 bg-white rounded-full mx-0.5 transition-transform ${maintenanceForm.is_complete ? 'translate-x-5' : 'translate-x-0'}`} />
-                </button>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#888] text-sm">Recurring</span>
-                <button
-                  onClick={() => setMaintenanceForm({ ...maintenanceForm, is_recurring: !maintenanceForm.is_recurring })}
-                  className={`w-11 h-6 rounded-full transition-colors ${maintenanceForm.is_recurring ? 'bg-[#f0a050]' : 'bg-[#333]'}`}
-                >
-                  <div className={`w-5 h-5 bg-white rounded-full mx-0.5 transition-transform ${maintenanceForm.is_recurring ? 'translate-x-5' : 'translate-x-0'}`} />
-                </button>
-              </div>
-              {maintenanceForm.is_recurring && (
-                <div>
-                  <label className="text-[#888] text-xs block mb-1">Recurrence (months)</label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    value={maintenanceForm.recurrence_months ?? ''}
-                    onChange={(e) => setMaintenanceForm({ ...maintenanceForm, recurrence_months: parseInt(e.target.value) })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
-                  />
-                </div>
-              )}
+              <FormSection>
+                <FormRow label="Title" value={maintenanceForm.title ?? ''} placeholder="e.g. Replace HVAC filter" onChange={(value) => setMaintenanceForm({ ...maintenanceForm, title: value })} />
+                <FormRow label="Category" type="select" value={maintenanceForm.category ?? ''} placeholder="Select category" onChange={(value) => setMaintenanceForm({ ...maintenanceForm, category: value })} options={MAINTENANCE_CATEGORIES} />
+                <FormRow label="Due" type="date" value={maintenanceForm.due_date ?? ''} onChange={(value) => setMaintenanceForm({ ...maintenanceForm, due_date: value })} />
+                <FormRow label="Completed" type="date" value={maintenanceForm.completed_date ?? ''} onChange={(value) => setMaintenanceForm({ ...maintenanceForm, completed_date: value })} />
+                <FormRow label="Cost" type="number" inputMode="decimal" value={maintenanceForm.cost ?? ''} onChange={(value) => setMaintenanceForm({ ...maintenanceForm, cost: value })} />
+                <FormRow label="Contractor" value={maintenanceForm.contractor ?? ''} onChange={(value) => setMaintenanceForm({ ...maintenanceForm, contractor: value })} />
+                <FormToggle label="Complete" tone="green" on={!!maintenanceForm.is_complete} onToggle={() => setMaintenanceForm({ ...maintenanceForm, is_complete: !maintenanceForm.is_complete })} />
+                <FormToggle label="Recurring" on={!!maintenanceForm.is_recurring} onToggle={() => setMaintenanceForm({ ...maintenanceForm, is_recurring: !maintenanceForm.is_recurring })} />
+                {maintenanceForm.is_recurring && (
+                  <FormRow label="Every (mo)" type="number" inputMode="numeric" value={maintenanceForm.recurrence_months ?? ''} onChange={(value) => setMaintenanceForm({ ...maintenanceForm, recurrence_months: parseInt(value) })} />
+                )}
+              </FormSection>
+              <FormSection>
+                <FormRow label="Notes" type="textarea" rows={2} value={maintenanceForm.notes ?? ''} onChange={(value) => setMaintenanceForm({ ...maintenanceForm, notes: value })} />
+              </FormSection>
             </div>
         </Modal>
       )}
@@ -956,68 +845,19 @@ export default function HomePage() {
           }
         >
           <div className="space-y-3">
-              <div>
-                <label className="text-[#888] text-xs block mb-1">Title *</label>
-                <input
-                  type="text"
-                  value={projectForm.title ?? ''}
-                  onChange={(e) => setProjectForm({ ...projectForm, title: e.target.value })}
-                  placeholder="e.g. Kitchen remodel"
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
-                />
-              </div>
-              <div>
-                <label className="text-[#888] text-xs block mb-1">Status</label>
-                <div className="flex gap-2">
-                  {PROJECT_STATUSES.map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => setProjectForm({ ...projectForm, status: s })}
-                      className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                        projectForm.status === s ? 'bg-[#f0a050] text-black' : 'bg-[#1a1a1a] text-[#888]'
-                      }`}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="text-[#888] text-xs block mb-1">Description</label>
-                <textarea
-                  value={projectForm.description ?? ''}
-                  onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })}
-                  rows={2}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050] resize-none"
-                />
-              </div>
-              {[
-                { key: 'estimated_cost', label: 'Estimated Cost', type: 'number', inputMode: 'decimal' as const },
-                { key: 'actual_cost', label: 'Actual Cost', type: 'number', inputMode: 'decimal' as const },
-                { key: 'start_date', label: 'Start Date', type: 'date', inputMode: undefined },
-                { key: 'completion_date', label: 'Completion Date', type: 'date', inputMode: undefined },
-                { key: 'funded_by', label: 'Funded By (e.g. HELOC, Cash)', type: 'text', inputMode: undefined },
-              ].map(({ key, label, type, inputMode }) => (
-                <div key={key}>
-                  <label className="text-[#888] text-xs block mb-1">{label}</label>
-                  <input
-                    type={type}
-                    inputMode={inputMode}
-                    value={(projectForm as any)[key] ?? ''}
-                    onChange={(e) => setProjectForm({ ...projectForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
-                  />
-                </div>
-              ))}
-              <div>
-                <label className="text-[#888] text-xs block mb-1">Notes</label>
-                <textarea
-                  value={projectForm.notes ?? ''}
-                  onChange={(e) => setProjectForm({ ...projectForm, notes: e.target.value })}
-                  rows={2}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050] resize-none"
-                />
-              </div>
+              <FormSection>
+                <FormRow label="Title" value={projectForm.title ?? ''} placeholder="e.g. Kitchen remodel" onChange={(value) => setProjectForm({ ...projectForm, title: value })} />
+                <FormRow label="Status" type="select" value={projectForm.status ?? 'planned'} onChange={(value) => setProjectForm({ ...projectForm, status: value })} options={PROJECT_STATUSES} />
+                <FormRow label="Est. cost" type="number" inputMode="decimal" value={projectForm.estimated_cost ?? ''} onChange={(value) => setProjectForm({ ...projectForm, estimated_cost: value })} />
+                <FormRow label="Actual" type="number" inputMode="decimal" value={projectForm.actual_cost ?? ''} onChange={(value) => setProjectForm({ ...projectForm, actual_cost: value })} />
+                <FormRow label="Start" type="date" value={projectForm.start_date ?? ''} onChange={(value) => setProjectForm({ ...projectForm, start_date: value })} />
+                <FormRow label="Done" type="date" value={projectForm.completion_date ?? ''} onChange={(value) => setProjectForm({ ...projectForm, completion_date: value })} />
+                <FormRow label="Funded by" value={projectForm.funded_by ?? ''} placeholder="HELOC, Cash" onChange={(value) => setProjectForm({ ...projectForm, funded_by: value })} />
+              </FormSection>
+              <FormSection>
+                <FormRow label="Description" type="textarea" rows={2} value={projectForm.description ?? ''} onChange={(value) => setProjectForm({ ...projectForm, description: value })} />
+                <FormRow label="Notes" type="textarea" rows={2} value={projectForm.notes ?? ''} onChange={(value) => setProjectForm({ ...projectForm, notes: value })} />
+              </FormSection>
             </div>
         </Modal>
       )}

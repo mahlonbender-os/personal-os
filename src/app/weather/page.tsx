@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import PullToRefresh from '@/components/PullToRefresh';
 import Modal from '@/components/Modal';
+import { FormError, FormSection } from '@/components/form/FormSection';
+import { FormRow } from '@/components/form/FormRow';
 import { freshFetch } from '@/lib/freshFetch';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -301,47 +303,44 @@ function LocationModal({
   }
 
   return (
-    <Modal title="Search Location" onClose={onClose} align="center">
+    <Modal
+      title="Search Location"
+      onClose={onClose}
+      align="center"
+      headerRight={
+        <button type="button" onClick={runSearch} disabled={searching} className="text-base font-semibold text-[#f0a050] disabled:opacity-40">
+          {searching ? '…' : 'Search'}
+        </button>
+      }
+    >
       <div className="space-y-3">
-          <div className="flex gap-2">
-            <input
+          <FormSection>
+            <FormRow
+              label="Place"
               value={query}
-              onChange={e => setQuery(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') runSearch(); }}
-              placeholder="City or ZIP code"
-              className="flex-1 bg-[#111] border border-[#1a1a1a] rounded-xl px-3 py-2.5 text-white text-base outline-none focus:border-[#f0a050]"
+              placeholder="City or ZIP"
+              onChange={setQuery}
+              onKeyDown={(event) => { if (event.key === 'Enter') runSearch(); }}
             />
-            <button
-              onClick={runSearch}
-              disabled={searching}
-              className="bg-[#f0a050] text-black text-sm font-semibold px-4 rounded-xl disabled:opacity-40"
-            >
-              {searching ? '···' : 'Go'}
+            <button type="button" onClick={onUseCurrent} className="flex w-full items-center gap-2 px-4 py-3 text-left active:bg-white/5">
+              <span>📍</span>
+              <span className="text-sm font-semibold text-[#f0a050]">Use My Current Location</span>
             </button>
-          </div>
-
-          <div
-            onClick={onUseCurrent}
-            className="flex items-center gap-2 bg-[#111] border border-[#1a1a1a] rounded-xl px-3 py-3 active:opacity-70 cursor-pointer"
-          >
-            <span>📍</span>
-            <span className="text-[#f0a050] text-sm font-semibold">Use My Current Location</span>
-          </div>
-
-          {err && <p className="text-[#ef4444] text-xs text-center py-2">{err}</p>}
-
+          </FormSection>
+          <FormError>{err}</FormError>
           {results.length > 0 && (
-            <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
+            <FormSection>
               {results.map((r, i) => (
-                <div
-                  key={i}
+                <button
+                  type="button"
+                  key={`${r.name}-${i}`}
                   onClick={() => onSelect(r)}
-                  className={`px-4 py-3 active:bg-[#1a1a1a] cursor-pointer ${i < results.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}
+                  className="w-full min-w-0 border-b border-white/10 px-4 py-3 text-left last:border-b-0 active:bg-white/5"
                 >
-                  <p className="text-white text-sm">{r.name}</p>
-                </div>
+                  <p className="truncate text-sm text-white">{r.name}</p>
+                </button>
               ))}
-            </div>
+            </FormSection>
           )}
       </div>
     </Modal>

@@ -15,7 +15,7 @@ function fmt(n: number) {
 }
 
 interface ShieldMetrics {
-  helocRate: number;
+  helocRate: number | null;
   currentBalance: number;
   creditLimit: number;
   totalIncomeDeposited: number;
@@ -90,7 +90,7 @@ export default function HELOCInterestShield({ refreshToken = 0 }: { refreshToken
           <div className="text-[10px] font-semibold tracking-wider text-[#555] uppercase flex flex-wrap items-center gap-2">
             <span>🛡️ Velocity Banking Core</span>
             <span className="bg-[#f0a050]/10 text-[#f0a050] text-[10px] px-1.5 py-0.5 rounded font-mono font-normal">
-              {data.helocRate.toFixed(2)}% APR
+              {data.helocRate != null ? `${data.helocRate.toFixed(2)}% APR` : 'APR unavailable'}
             </span>
           </div>
           <div className="text-2xl font-bold font-mono text-[#22c55e] mt-1 tracking-tight break-words">

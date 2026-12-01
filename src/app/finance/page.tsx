@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import PullToRefresh from '@/components/PullToRefresh';
 import Modal from '@/components/Modal';
+import { FormError, FormSection } from '@/components/form/FormSection';
+import { FormRow } from '@/components/form/FormRow';
 import HELOCInterestShield from '@/components/finance/HELOCInterestShield';
 import { MonthlyFlowTrend, NetWorthTrend, type FlowMonth, type NetWorthPoint } from '@/components/finance/NetWorthTrend';
 import { clearStoragePrefix, freshFetch } from '@/lib/freshFetch';
@@ -87,10 +89,12 @@ interface CreditScore {
 interface HelocTransaction {
   id: string;
   transaction_date: string;
-  transaction_type: 'deposit' | 'draw' | 'payment';
+  transaction_type: 'payment' | 'draw';
   amount: number;
   running_balance: number;
   description: string;
+  owner?: string;
+  pending?: boolean;
 }
 
 interface Subscription {
@@ -118,7 +122,7 @@ type Tab = 'overview' | 'budget' | 'transactions' | 'bills' | 'networth' | 'cred
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const CACHE_VERSION = 'v10';
+const CACHE_VERSION = 'v11';
 
 const CATEGORY_COLORS: Record<string, string> = {
   'Knox 🐾': '#f59e0b',
@@ -169,6 +173,15 @@ function fmt(n: number) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value);
+}
+
+function fmtSigned(n: number) {
+  const value = Number(n);
+  if (!Number.isFinite(value)) return '—';
+  const body = fmt(Math.abs(value));
+  if (value > 0) return `+${body}`;
+  if (value < 0) return `-${body}`;
+  return body;
 }
 
 function fmtDate(s: string) {
@@ -1518,7 +1531,7 @@ function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
 
 function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDone: (epoch: number) => void }) {
   const [transactions, setTransactions] = useState<HelocTransaction[]>([]);
-  const [summary, setSummary] = useState<{ balance: number; creditLimit: number; apr: number | null; breeHelocShare: number; mahlonHelocShare: number; asOf: string | null } | null>(null);
+  const [summary, setSummary] = useState<{ balance: number; creditLimit: number | null; apr: number | null; breeHelocShare: number; mahlonHelocShare: number; asOf: string | null } | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async (fresh: boolean, stillCurrent: () => boolean = () => true) => {
@@ -1528,11 +1541,11 @@ function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
       if (!stillCurrent()) return;
       setTransactions(data.transactions || []);
       setSummary({
-        balance: Number(data.balance) || 0,
-        creditLimit: Number(data.creditLimit) || 0,
+        balance: Number.isFinite(Number(data.balance)) ? Number(data.balance) : 0,
+        creditLimit: typeof data.creditLimit === 'number' && Number.isFinite(data.creditLimit) ? data.creditLimit : null,
         apr: typeof data.apr === 'number' ? data.apr : null,
-        breeHelocShare: Number(data.breeHelocShare) || 0,
-        mahlonHelocShare: Number(data.mahlonHelocShare) || 0,
+        breeHelocShare: Number.isFinite(Number(data.breeHelocShare)) ? Number(data.breeHelocShare) : 0,
+        mahlonHelocShare: Number.isFinite(Number(data.mahlonHelocShare)) ? Number(data.mahlonHelocShare) : 0,
         asOf: data.asOf || null,
       });
     } catch (e) { console.error(e); }
@@ -1552,7 +1565,7 @@ function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
           <p className="text-2xl font-bold text-[#ef4444] font-mono mt-1 tracking-tight break-words">{fmt(summary.balance)}</p>
           <p className="text-[10px] text-[#555] mt-1 font-mono break-words">
             {summary.apr != null ? `${summary.apr.toFixed(2)}% APR` : 'APR unavailable'}
-            {summary.creditLimit ? ` · limit ${fmt(summary.creditLimit)}` : ''}
+            {summary.creditLimit != null ? ` · limit ${fmt(summary.creditLimit)}` : ''}
             {summary.asOf ? ` · ${summary.asOf}` : ''}
           </p>
           <div className="grid grid-cols-2 gap-3 mt-3">
@@ -1580,20 +1593,28 @@ function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
           <SectionLabel>HELOC Transaction History</SectionLabel>
           <Card className="overflow-hidden">
             {transactions.map((tx, idx) => {
-              const isIncome = tx.transaction_type === 'deposit';
-              const color = isIncome ? '#22c55e' : '#888';
+              const isPayment = tx.transaction_type === 'payment';
+              const color = isPayment ? '#22c55e' : '#ef4444';
+              const bree = (tx.owner || '').trim().toLowerCase() === 'bree';
               return (
-                <div key={tx.id} className={`flex items-center px-4 py-3 gap-3 ${idx !== transactions.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
-                  <div className="flex-shrink-0 w-16">
+                <div key={tx.id} className={`flex items-start px-4 py-3 gap-3 min-w-0 ${idx !== transactions.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
+                  <div className="shrink-0 w-[4.75rem] flex flex-col items-start gap-1">
                     <span className="text-[9px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: color + '20', color }}>
-                      {isIncome ? 'INCOME' : 'TRANSFER'}
+                      {isPayment ? 'Payment' : 'Draw'}
                     </span>
+                    {tx.pending && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#f0a050]/15 text-[#f0a050]">Pending</span>
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-[#ccc] truncate">{tx.description}</p>
-                    <p className="text-[10px] text-[#444]">{fmtDate(tx.transaction_date)}</p>
+                    <p className="text-sm text-[#ccc] truncate">{tx.description || (isPayment ? 'Payment' : 'Draw')}</p>
+                    <p className="text-[10px] text-[#444] truncate">
+                      {fmtDate(tx.transaction_date)}
+                      {bree ? ' · Bree' : ''}
+                      {Number.isFinite(tx.running_balance) ? ` · bal ${fmt(tx.running_balance)}` : ''}
+                    </p>
                   </div>
-                  <p className="text-sm font-semibold font-mono flex-shrink-0" style={{ color }}>{fmt(tx.amount)}</p>
+                  <p className="text-sm font-semibold font-mono shrink-0" style={{ color }}>{fmtSigned(tx.amount)}</p>
                 </div>
               );
             })}
@@ -1883,45 +1904,18 @@ function FinancePageInner() {
           }
         >
           <div className="space-y-3">
-            <div className="rounded-xl bg-[#2c2c2e] overflow-hidden">
-              <div className="flex items-center px-4 py-3 border-b border-white/10">
-                <span className="text-sm text-[#888] w-24 flex-shrink-0">Date</span>
-                <input type="date" value={scoreForm.date} onChange={e => setScoreForm(f => ({ ...f, date: e.target.value }))}
-                  className="flex-1 bg-transparent text-base text-white text-right outline-none" />
-              </div>
-              <div className="flex items-center px-4 py-3">
-                <span className="text-sm text-[#888] w-24 flex-shrink-0">Score</span>
-                <input type="number" inputMode="numeric" placeholder="750" min="300" max="850" value={scoreForm.score}
-                  onChange={e => setScoreForm(f => ({ ...f, score: e.target.value }))}
-                  className="flex-1 bg-transparent text-base text-white text-right outline-none placeholder-[#444]" />
-              </div>
-            </div>
-            <div className="rounded-xl bg-[#2c2c2e] overflow-hidden">
-              <div className="flex items-center px-4 py-3 border-b border-white/10">
-                <span className="text-sm text-[#888] w-24 flex-shrink-0">Bureau</span>
-                <select value={scoreForm.bureau} onChange={e => setScoreForm(f => ({ ...f, bureau: e.target.value }))}
-                  className="flex-1 bg-transparent text-base text-white text-right outline-none appearance-none bg-[#2c2c2e]">
-                  <option value="Experian" className="bg-[#2c2c2e]">Experian</option>
-                  <option value="Equifax" className="bg-[#2c2c2e]">Equifax</option>
-                  <option value="TransUnion" className="bg-[#2c2c2e]">TransUnion</option>
-                </select>
-              </div>
-              <div className="flex items-center px-4 py-3">
-                <span className="text-sm text-[#888] w-24 flex-shrink-0">Source</span>
-                <input type="text" placeholder="Credit Karma, Experian app…" value={scoreForm.source}
-                  onChange={e => setScoreForm(f => ({ ...f, source: e.target.value }))}
-                  className="flex-1 bg-transparent text-base text-white text-right outline-none placeholder-[#444]" />
-              </div>
-            </div>
-            <div className="rounded-xl bg-[#2c2c2e] overflow-hidden">
-              <div className="flex items-center px-4 py-3">
-                <span className="text-sm text-[#888] w-24 flex-shrink-0">Notes</span>
-                <input type="text" placeholder="Optional" value={scoreForm.notes}
-                  onChange={e => setScoreForm(f => ({ ...f, notes: e.target.value }))}
-                  className="flex-1 bg-transparent text-base text-white text-right outline-none placeholder-[#444]" />
-              </div>
-            </div>
-            {scoreError && <p className="text-[#ef4444] text-xs px-1 font-mono">{scoreError}</p>}
+            <FormSection>
+              <FormRow label="Date" type="date" value={scoreForm.date} onChange={(value) => setScoreForm(f => ({ ...f, date: value }))} />
+              <FormRow label="Score" type="number" inputMode="numeric" placeholder="750" min="300" max="850" value={scoreForm.score} onChange={(value) => setScoreForm(f => ({ ...f, score: value }))} />
+            </FormSection>
+            <FormSection>
+              <FormRow label="Bureau" type="select" value={scoreForm.bureau} onChange={(value) => setScoreForm(f => ({ ...f, bureau: value }))} options={['Experian', 'Equifax', 'TransUnion']} />
+              <FormRow label="Source" value={scoreForm.source} placeholder="Credit Karma, Experian app…" onChange={(value) => setScoreForm(f => ({ ...f, source: value }))} />
+            </FormSection>
+            <FormSection>
+              <FormRow label="Notes" value={scoreForm.notes} placeholder="Optional" onChange={(value) => setScoreForm(f => ({ ...f, notes: value }))} />
+            </FormSection>
+            <FormError>{scoreError}</FormError>
           </div>
         </Modal>
       )}
