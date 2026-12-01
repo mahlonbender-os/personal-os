@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import PullToRefresh from '@/components/PullToRefresh';
+import Modal from '@/components/Modal';
 import { freshFetch } from '@/lib/freshFetch';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -150,14 +151,8 @@ function AlertsBanner({ alerts, onTap }: { alerts: WxAlert[]; onTap: (a: WxAlert
 
 function AlertDetailModal({ alert, onClose }: { alert: WxAlert; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4" onClick={onClose}>
-      <div className="bg-[#1c1c1e] w-full max-w-lg rounded-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-6 border border-[#1a1a1a]" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-white/10 sticky top-0 bg-[#1c1c1e] z-10">
-          <button onClick={onClose} className="text-[#f0a050] text-sm">Close</button>
-          <h2 className="text-base font-semibold text-white">{alert.event}</h2>
-          <div className="w-10" />
-        </div>
-        <div className="px-5 pt-4 space-y-3">
+    <Modal title={alert.event} onClose={onClose} align="center">
+      <div className="space-y-3">
           <div className="rounded-2xl p-3 border" style={{ background: `${severityColor(alert.severity)}15`, borderColor: `${severityColor(alert.severity)}50` }}>
             <p className="text-white text-sm font-semibold">{alert.headline}</p>
             <p className="text-[11px] mt-1" style={{ color: severityColor(alert.severity) }}>{alert.severity} Severity</p>
@@ -172,9 +167,8 @@ function AlertDetailModal({ alert, onClose }: { alert: WxAlert; onClose: () => v
               <p className="text-[#ccc] text-[13px] leading-relaxed whitespace-pre-line">{alert.instruction}</p>
             </div>
           )}
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -186,15 +180,8 @@ function DayDetailModal({ day, onClose }: { day: DailyEntry; onClose: () => void
     : new Date(day.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4" onClick={onClose}>
-      <div className="bg-[#1c1c1e] w-full max-w-lg rounded-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-6 border border-[#1a1a1a]" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-white/10 sticky top-0 bg-[#1c1c1e] z-10">
-          <button onClick={onClose} className="text-[#f0a050] text-sm">Close</button>
-          <h2 className="text-base font-semibold text-white">{dateLabel}</h2>
-          <div className="w-10" />
-        </div>
-
-        <div className="px-5 pt-4 space-y-3">
+    <Modal title={dateLabel} onClose={onClose} align="center">
+      <div className="space-y-3">
           <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
             <div className="flex items-center gap-3">
               <span className="text-3xl">{day.day.icon}</span>
@@ -259,9 +246,8 @@ function DayDetailModal({ day, onClose }: { day: DailyEntry; onClose: () => void
               {day.uvIndexMax} · {uvLabel(day.uvIndexMax)}
             </p>
           </div>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -315,22 +301,15 @@ function LocationModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4" onClick={onClose}>
-      <div className="bg-[#1c1c1e] w-full max-w-lg rounded-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-6 border border-[#1a1a1a]" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-white/10 sticky top-0 bg-[#1c1c1e] z-10">
-          <button onClick={onClose} className="text-[#f0a050] text-sm">Cancel</button>
-          <h2 className="text-base font-semibold text-white">Search Location</h2>
-          <div className="w-10" />
-        </div>
-
-        <div className="px-5 pt-4 space-y-3">
+    <Modal title="Search Location" onClose={onClose} align="center">
+      <div className="space-y-3">
           <div className="flex gap-2">
             <input
               value={query}
               onChange={e => setQuery(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') runSearch(); }}
               placeholder="City or ZIP code"
-              className="flex-1 bg-[#111] border border-[#1a1a1a] rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-[#f0a050]"
+              className="flex-1 bg-[#111] border border-[#1a1a1a] rounded-xl px-3 py-2.5 text-white text-base outline-none focus:border-[#f0a050]"
             />
             <button
               onClick={runSearch}
@@ -364,9 +343,8 @@ function LocationModal({
               ))}
             </div>
           )}
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 

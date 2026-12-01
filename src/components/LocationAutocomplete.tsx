@@ -123,46 +123,47 @@ export default function LocationAutocomplete({ value, onChange, placeholder = 'L
   };
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef}>
       <div className="flex items-center px-4 py-3.5">
         <input
           type="text"
           value={input}
           onChange={(e) => handleInputChange(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 bg-transparent text-black text-sm placeholder-gray-400 outline-none"
+          className="flex-1 bg-transparent text-base text-white placeholder-[#555] outline-none"
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
         />
         {loading && (
-          <div className="w-4 h-4 border-2 border-gray-300 border-t-blue-500 rounded-full animate-spin ml-2 shrink-0" />
+          <div className="w-4 h-4 border-2 border-[#333] border-t-[#f0a050] rounded-full animate-spin ml-2 shrink-0" />
         )}
         {input && !loading && (
-          <button onClick={handleClear} className="ml-2 shrink-0 text-gray-400">
+          <button type="button" onClick={handleClear} className="ml-2 shrink-0 text-[#888]">
             <X className="w-4 h-4" />
           </button>
         )}
       </div>
 
-      {/* Dropdown */}
+      {/* In-flow so a modal's overflow clipping cannot hide suggestions */}
       {showDropdown && predictions.length > 0 && (
-        <div className="absolute left-0 right-0 top-full bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden z-50 mt-1">
+        <div className="border-t border-[#1a1a1a] bg-[#111]">
           {predictions.map((prediction, index) => (
             <button
+              type="button"
               key={prediction.placeId}
               onClick={() => handleSelect(prediction)}
-              className={`w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 ${
-                index < predictions.length - 1 ? 'border-b border-gray-100' : ''
+              className={`w-full flex items-start gap-3 px-4 py-3 text-left active:bg-[#1a1a1a] ${
+                index < predictions.length - 1 ? 'border-b border-[#1a1a1a]' : ''
               }`}
             >
-              <div className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center shrink-0 mt-0.5">
-                <MapPin className="w-3.5 h-3.5 text-gray-500" />
+              <div className="w-7 h-7 rounded-full bg-[#1c1c1e] flex items-center justify-center shrink-0 mt-0.5">
+                <MapPin className="w-3.5 h-3.5 text-[#f0a050]" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-black truncate">{prediction.mainText}</p>
+                <p className="text-sm font-medium text-white truncate">{prediction.mainText}</p>
                 {prediction.secondaryText && (
-                  <p className="text-xs text-gray-500 truncate mt-0.5">{prediction.secondaryText}</p>
+                  <p className="text-xs text-[#888] truncate mt-0.5">{prediction.secondaryText}</p>
                 )}
               </div>
             </button>

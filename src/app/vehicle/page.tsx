@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import PullToRefresh from '@/components/PullToRefresh';
+import Modal from '@/components/Modal';
 import { clearStorageKeys, freshFetch } from '@/lib/freshFetch';
 
 const TABS = ['Overview', 'Fuel', 'Maintenance'];
@@ -103,7 +104,7 @@ function PlacesInput({ value, onChange, placeholder = 'Search location...' }: {
             onFocus={() => predictions.length > 0 && setOpen(true)}
             onBlur={() => setTimeout(() => setOpen(false), 200)}
             placeholder={placeholder}
-            className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050] placeholder-[#444]"
+            className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050] placeholder-[#444]"
           />
         </div>
         <button
@@ -116,12 +117,12 @@ function PlacesInput({ value, onChange, placeholder = 'Search location...' }: {
         </button>
       </div>
       {open && (
-        <div className="absolute top-full left-0 right-0 bg-[#1c1c1e] border border-[#333] rounded-xl mt-1 z-[60] max-h-44 overflow-y-auto overscroll-contain shadow-2xl">
+        <div className="bg-[#1c1c1e] border border-[#333] rounded-xl max-h-44 overflow-y-auto overscroll-contain">
           {predictions.map((p, i) => (
             <button
               key={p.place_id || i}
               onMouseDown={() => { onChange(p.description); setPredictions([]); setOpen(false); }}
-              className="w-full text-left px-3 py-2.5 text-sm border-b border-[#2a2a2a] last:border-0 active:bg-[#222]"
+              className="w-full text-left px-3 py-2.5 text-base border-b border-[#2a2a2a] last:border-0 active:bg-[#222]"
             >
               <span className="text-[#f0a050] mr-2">📍</span>
               <span className="text-[#ccc]">{p.description}</span>
@@ -805,89 +806,96 @@ export default function VehiclePage() {
 
       {/* Setup Attributes Modal */}
       {showSetup && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4">
-          <div className="bg-[#1c1c1e] rounded-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-6 w-full max-w-lg border border-[#2a2a2a]">
-            <div className="px-5 pt-5 pb-4 flex items-center justify-between border-b border-[#2a2a2a] sticky top-0 bg-[#1c1c1e] z-10">
-              <p className="text-white font-semibold text-lg">Vehicle Attributes</p>
-              <button onClick={() => setShowSetup(false)} className="text-[#555] text-lg p-1">✕</button>
+        <Modal
+          title="Vehicle Attributes"
+          onClose={() => setShowSetup(false)}
+          align="center"
+          footer={
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setShowSetup(false)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={saveSetup} disabled={setupSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
+                {setupSaving ? 'Saving...' : 'Save Configuration'}
+              </button>
             </div>
-            <div className="px-5 pt-4 space-y-3">
+          }
+        >
+          <div className="space-y-3">
               {[
-                { label: 'Year', field: 'year', type: 'number', placeholder: String(new Date().getFullYear()) },
-                { label: 'Make', field: 'make', placeholder: 'e.g., Chevrolet' },
-                { label: 'Model', field: 'model', placeholder: 'e.g., Silverado' },
-                { label: 'Trim Level', field: 'trim_level', placeholder: 'e.g., LTZ' },
-                { label: 'Color', field: 'color', placeholder: 'e.g., Black' },
-                { label: 'License Plate', field: 'license_plate', placeholder: 'e.g., XXXXXXX' },
-                { label: 'VIN String', field: 'vin', placeholder: '17-digit VIN text string' },
-              ].map(({ label, field, type, placeholder }) => (
+                { label: 'Year', field: 'year', type: 'number', inputMode: 'numeric' as const, placeholder: String(new Date().getFullYear()) },
+                { label: 'Make', field: 'make', type: 'text', inputMode: undefined, placeholder: 'e.g., Chevrolet' },
+                { label: 'Model', field: 'model', type: 'text', inputMode: undefined, placeholder: 'e.g., Silverado' },
+                { label: 'Trim Level', field: 'trim_level', type: 'text', inputMode: undefined, placeholder: 'e.g., LTZ' },
+                { label: 'Color', field: 'color', type: 'text', inputMode: undefined, placeholder: 'e.g., Black' },
+                { label: 'License Plate', field: 'license_plate', type: 'text', inputMode: undefined, placeholder: 'e.g., XXXXXXX' },
+                { label: 'VIN String', field: 'vin', type: 'text', inputMode: undefined, placeholder: '17-digit VIN text string' },
+              ].map(({ label, field, type, inputMode, placeholder }) => (
                 <div key={field}>
                   <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">{label}</label>
-                  <input type={type || 'text'} value={setupForm[field] || ''} onChange={e => setSetupForm((f: any) => ({ ...f, [field]: e.target.value }))}
-                    placeholder={placeholder} className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                  <input type={type || 'text'} inputMode={inputMode} value={setupForm[field] || ''} onChange={e => setSetupForm((f: any) => ({ ...f, [field]: e.target.value }))}
+                    placeholder={placeholder} className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
                 </div>
               ))}
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Purchase Date</label>
                 <input type="date" value={setupForm.purchase_date || ''} onChange={e => setSetupForm((f: any) => ({ ...f, purchase_date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Purchase Capital Cost</label>
-                <input type="number" value={setupForm.purchase_price || ''} onChange={e => setSetupForm((f: any) => ({ ...f, purchase_price: parseFloat(e.target.value) || undefined }))}
-                  placeholder="e.g., 42000" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="decimal" value={setupForm.purchase_price || ''} onChange={e => setSetupForm((f: any) => ({ ...f, purchase_price: parseFloat(e.target.value) || undefined }))}
+                  placeholder="e.g., 42000" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Oil Change Interval Tracker</label>
                 <select value={setupForm.oil_change_interval || 5000} onChange={e => setSetupForm((f: any) => ({ ...f, oil_change_interval: parseInt(e.target.value) }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none text-left bg-no-repeat">
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none text-left bg-no-repeat">
                   {OIL_INTERVALS.map(n => <option key={n} value={n}>{n.toLocaleString()} miles tracking</option>)}
                 </select>
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Registration Expiration Date</label>
                 <input type="date" value={setupForm.registration_expires || ''} onChange={e => setSetupForm((f: any) => ({ ...f, registration_expires: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Inspection Expiration Stickers</label>
                 <input type="date" value={setupForm.inspection_expires || ''} onChange={e => setSetupForm((f: any) => ({ ...f, inspection_expires: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div className="flex gap-3 pt-4">
-                <button onClick={() => setShowSetup(false)} className="flex-1 py-3 rounded-xl bg-black border border-[#1a1a1a] text-white text-sm font-semibold">Cancel</button>
-                <button onClick={saveSetup} disabled={setupSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-sm font-semibold disabled:opacity-50">
-                  {setupSaving ? 'Saving...' : 'Save Configuration'}
-                </button>
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Log Fuel Modal */}
       {showAddFuel && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4">
-          <div className="bg-[#1c1c1e] rounded-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-6 w-full max-w-lg border border-[#2a2a2a]">
-            <div className="px-5 pt-5 pb-4 flex items-center justify-between border-b border-[#2a2a2a] sticky top-0 bg-[#1c1c1e] z-10">
-              <p className="text-white font-semibold text-lg">Log Fuel Fill-Up</p>
-              <button onClick={() => setShowAddFuel(false)} className="text-[#555] text-lg p-1">✕</button>
+        <Modal
+          title="Log Fuel Fill-Up"
+          onClose={() => setShowAddFuel(false)}
+          align="center"
+          footer={
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setShowAddFuel(false)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={saveAddFuel} disabled={fuelSaving || !addFuel.date} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
+                {fuelSaving ? 'Saving...' : 'Log Fill-Up'}
+              </button>
             </div>
-            <div className="px-5 pt-4 space-y-3">
+          }
+        >
+          <div className="space-y-3">
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Date</label>
                 <input type="date" value={addFuel.date} onChange={e => setAddFuel(f => ({ ...f, date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Gallons Quantity</label>
-                <input type="number" step="0.001" value={addFuel.gallons} onChange={e => handleAddFuelField('gallons', e.target.value)}
-                  placeholder="e.g., 24.150" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="decimal" step="0.001" value={addFuel.gallons} onChange={e => handleAddFuelField('gallons', e.target.value)}
+                  placeholder="e.g., 24.150" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Price Per Gallon ($)</label>
-                <input type="number" step="0.001" value={addFuel.price_per_gallon} onChange={e => handleAddFuelField('price_per_gallon', e.target.value)}
-                  placeholder="e.g., 3.659" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="decimal" step="0.001" value={addFuel.price_per_gallon} onChange={e => handleAddFuelField('price_per_gallon', e.target.value)}
+                  placeholder="e.g., 3.659" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -901,14 +909,14 @@ export default function VehiclePage() {
                   )}
                   {fuelAutoCalc && <span className="text-[#555] text-xs font-mono">Calculated</span>}
                 </div>
-                <input type="number" step="0.01" value={addFuel.total_cost}
+                <input type="number" inputMode="decimal" step="0.01" value={addFuel.total_cost}
                   onChange={e => { setAddFuel(f => ({ ...f, total_cost: e.target.value })); setFuelAutoCalc(false); }}
-                  placeholder="e.g., 88.36" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                  placeholder="e.g., 88.36" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Odometer Reading (mi)</label>
-                <input type="number" value={addFuel.odometer} onChange={e => setAddFuel(f => ({ ...f, odometer: e.target.value }))}
-                  placeholder="Current miles value" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="numeric" value={addFuel.odometer} onChange={e => setAddFuel(f => ({ ...f, odometer: e.target.value }))}
+                  placeholder="Current miles value" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Gas Station / Vendor Location</label>
@@ -917,49 +925,49 @@ export default function VehiclePage() {
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Notes / Reminders</label>
                 <input type="text" value={addFuel.notes} onChange={e => setAddFuel(f => ({ ...f, notes: e.target.value }))}
-                  placeholder="Optional notations" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div className="flex gap-3 pt-4">
-                <button onClick={() => setShowAddFuel(false)} className="flex-1 py-3 rounded-xl bg-black border border-[#1a1a1a] text-white text-sm font-semibold">Cancel</button>
-                <button onClick={saveAddFuel} disabled={fuelSaving || !addFuel.date} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-sm font-semibold disabled:opacity-50">
-                  {fuelSaving ? 'Saving...' : 'Log Fill-Up'}
-                </button>
+                  placeholder="Optional notations" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Log Maintenance Modal */}
       {showAddMaint && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4">
-          <div className="bg-[#1c1c1e] rounded-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-6 w-full max-w-lg border border-[#2a2a2a]">
-            <div className="px-5 pt-5 pb-4 flex items-center justify-between border-b border-[#2a2a2a] sticky top-0 bg-[#1c1c1e] z-10">
-              <p className="text-white font-semibold text-lg">Log Maintenance Service</p>
-              <button onClick={() => setShowAddMaint(false)} className="text-[#555] text-lg p-1">✕</button>
+        <Modal
+          title="Log Maintenance Service"
+          onClose={() => setShowAddMaint(false)}
+          align="center"
+          footer={
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setShowAddMaint(false)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={saveAddMaint} disabled={maintSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
+                {maintSaving ? 'Saving...' : 'Log Service Record'}
+              </button>
             </div>
-            <div className="px-5 pt-4 space-y-3">
+          }
+        >
+          <div className="space-y-3">
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Date</label>
                 <input type="date" value={addMaint.date} onChange={e => setAddMaint(f => ({ ...f, date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Service Classification Category</label>
                 <select value={addMaint.service_type} onChange={e => setAddMaint(f => ({ ...f, service_type: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050] bg-no-repeat text-left">
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050] bg-no-repeat text-left">
                   {SERVICE_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Mileage Odometer Value</label>
-                <input type="number" value={addMaint.mileage} onChange={e => setAddMaint(f => ({ ...f, mileage: e.target.value }))}
-                  placeholder="Odometer level at service" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="numeric" value={addMaint.mileage} onChange={e => setAddMaint(f => ({ ...f, mileage: e.target.value }))}
+                  placeholder="Odometer level at service" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Invoice Cost ($)</label>
-                <input type="number" step="0.01" value={addMaint.cost} onChange={e => setAddMaint(f => ({ ...f, cost: e.target.value }))}
-                  placeholder="Invoice grand total" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="decimal" step="0.01" value={addMaint.cost} onChange={e => setAddMaint(f => ({ ...f, cost: e.target.value }))}
+                  placeholder="Invoice grand total" className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Service Facility / Shop Name</label>
@@ -968,42 +976,42 @@ export default function VehiclePage() {
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Work Order Notes / Specific Details</label>
                 <input type="text" value={addMaint.notes} onChange={e => setAddMaint(f => ({ ...f, notes: e.target.value }))}
-                  placeholder="Parts numbers, mechanical descriptions..." className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div className="flex gap-3 pt-4">
-                <button onClick={() => setShowAddMaint(false)} className="flex-1 py-3 rounded-xl bg-black border border-[#1a1a1a] text-white text-sm font-semibold">Cancel</button>
-                <button onClick={saveAddMaint} disabled={maintSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-sm font-semibold disabled:opacity-50">
-                  {maintSaving ? 'Saving...' : 'Log Service Record'}
-                </button>
+                  placeholder="Parts numbers, mechanical descriptions..." className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Edit Fuel Modal */}
       {editFuelEntry && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4">
-          <div className="bg-[#1c1c1e] rounded-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-6 w-full max-w-lg border border-[#2a2a2a]">
-            <div className="px-5 pt-5 pb-4 flex items-center justify-between border-b border-[#2a2a2a] sticky top-0 bg-[#1c1c1e] z-10">
-              <p className="text-white font-semibold text-lg">Modify Fuel Log Entry</p>
-              <button onClick={() => setEditFuelEntry(null)} className="text-[#555] text-lg p-1">✕</button>
+        <Modal
+          title="Modify Fuel Log Entry"
+          onClose={() => setEditFuelEntry(null)}
+          align="center"
+          footer={
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setEditFuelEntry(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={saveEditFuel} disabled={editFuelSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
+                {editFuelSaving ? 'Saving...' : 'Save Changes'}
+              </button>
             </div>
-            <div className="px-5 pt-4 space-y-3">
+          }
+        >
+          <div className="space-y-3">
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Date</label>
                 <input type="date" value={editFuel.date} onChange={e => setEditFuel(f => ({ ...f, date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Gallons</label>
-                <input type="number" step="0.001" value={editFuel.gallons} onChange={e => handleEditFuelField('gallons', e.target.value)}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="decimal" step="0.001" value={editFuel.gallons} onChange={e => handleEditFuelField('gallons', e.target.value)}
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Price per Gallon</label>
-                <input type="number" step="0.001" value={editFuel.price_per_gallon} onChange={e => handleEditFuelField('price_per_gallon', e.target.value)}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="decimal" step="0.001" value={editFuel.price_per_gallon} onChange={e => handleEditFuelField('price_per_gallon', e.target.value)}
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -1014,14 +1022,14 @@ export default function VehiclePage() {
                     setEditFuelAutoCalc(true);
                   }} className="text-[#f0a050] text-xs font-semibold font-mono">Recalculate total</button>
                 </div>
-                <input type="number" step="0.01" value={editFuel.total_cost}
+                <input type="number" inputMode="decimal" step="0.01" value={editFuel.total_cost}
                   onChange={e => { setEditFuel(f => ({ ...f, total_cost: e.target.value })); setEditFuelAutoCalc(false); }}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Odometer Log</label>
-                <input type="number" value={editFuel.odometer} onChange={e => setEditFuel(f => ({ ...f, odometer: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="numeric" value={editFuel.odometer} onChange={e => setEditFuel(f => ({ ...f, odometer: e.target.value }))}
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Station</label>
@@ -1030,49 +1038,49 @@ export default function VehiclePage() {
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Notes</label>
                 <input type="text" value={editFuel.notes} onChange={e => setEditFuel(f => ({ ...f, notes: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div className="flex gap-3 pt-4">
-                <button onClick={() => setEditFuelEntry(null)} className="flex-1 py-3 rounded-xl bg-black border border-[#1a1a1a] text-white text-sm font-semibold">Cancel</button>
-                <button onClick={saveEditFuel} disabled={editFuelSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-sm font-semibold disabled:opacity-50">
-                  {editFuelSaving ? 'Saving...' : 'Save Changes'}
-                </button>
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Edit Maintenance Modal */}
       {editMaintEntry && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4">
-          <div className="bg-[#1c1c1e] rounded-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-6 w-full max-w-lg border border-[#2a2a2a]">
-            <div className="px-5 pt-5 pb-4 flex items-center justify-between border-b border-[#2a2a2a] sticky top-0 bg-[#1c1c1e] z-10">
-              <p className="text-white font-semibold text-lg">Modify Service Record</p>
-              <button onClick={() => setEditMaintEntry(null)} className="text-[#555] text-lg p-1">✕</button>
+        <Modal
+          title="Modify Service Record"
+          onClose={() => setEditMaintEntry(null)}
+          align="center"
+          footer={
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setEditMaintEntry(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={saveEditMaint} disabled={editMaintSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
+                {editMaintSaving ? 'Saving...' : 'Save Modifications'}
+              </button>
             </div>
-            <div className="px-5 pt-4 space-y-3">
+          }
+        >
+          <div className="space-y-3">
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Date</label>
                 <input type="date" value={editMaint.date} onChange={e => setEditMaint(f => ({ ...f, date: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Service Classification</label>
                 <select value={editMaint.service_type} onChange={e => setEditMaint(f => ({ ...f, service_type: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050] text-left bg-no-repeat">
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050] text-left bg-no-repeat">
                   {SERVICE_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Odometer Mileage</label>
-                <input type="number" value={editMaint.mileage} onChange={e => setEditMaint(f => ({ ...f, mileage: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="numeric" value={editMaint.mileage} onChange={e => setEditMaint(f => ({ ...f, mileage: e.target.value }))}
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Grand Cost Total ($)</label>
-                <input type="number" step="0.01" value={editMaint.cost} onChange={e => setEditMaint(f => ({ ...f, cost: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
+                <input type="number" inputMode="decimal" step="0.01" value={editMaint.cost} onChange={e => setEditMaint(f => ({ ...f, cost: e.target.value }))}
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Facility Shop</label>
@@ -1081,45 +1089,44 @@ export default function VehiclePage() {
               <div>
                 <label className="text-[#888] text-xs mb-1 block uppercase tracking-wide font-mono">Service Order Notes</label>
                 <input type="text" value={editMaint.notes} onChange={e => setEditMaint(f => ({ ...f, notes: e.target.value }))}
-                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-sm border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
-              </div>
-              <div className="flex gap-3 pt-4">
-                <button onClick={() => setEditMaintEntry(null)} className="flex-1 py-3 rounded-xl bg-black border border-[#1a1a1a] text-white text-sm font-semibold">Cancel</button>
-                <button onClick={saveEditMaint} disabled={editMaintSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-sm font-semibold disabled:opacity-50">
-                  {editMaintSaving ? 'Saving...' : 'Save Modifications'}
-                </button>
+                  className="w-full bg-black text-white rounded-xl px-3 py-2.5 text-base border border-[#1a1a1a] outline-none focus:border-[#f0a050]" />
               </div>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Delete Fuel Confirmation Sheet */}
       {deleteFuelId && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center px-4 pb-8">
-          <div className="bg-[#1c1c1e] rounded-2xl w-full max-w-lg p-5 border border-[#1a1a1a]">
-            <p className="text-white font-semibold text-center mb-1">Delete Fuel Log Entry?</p>
-            <p className="text-[#888] text-xs text-center mb-4 font-sans">This action resets the historical calculations basis</p>
+        <Modal
+          title="Delete Fuel Log Entry?"
+          onClose={() => setDeleteFuelId(null)}
+          align="sheet"
+          footer={
             <div className="flex gap-3">
-              <button onClick={() => setDeleteFuelId(null)} className="flex-1 py-3 rounded-xl bg-black border border-[#1a1a1a] text-white text-sm font-medium">Keep</button>
-              <button onClick={() => deleteFuel(deleteFuelId)} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-sm font-medium font-mono">Delete record</button>
+              <button type="button" onClick={() => setDeleteFuelId(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Keep</button>
+              <button type="button" onClick={() => deleteFuel(deleteFuelId)} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold">Delete record</button>
             </div>
-          </div>
-        </div>
+          }
+        >
+          <p className="text-center text-sm text-[#888]">This action resets the historical calculations basis</p>
+        </Modal>
       )}
 
       {/* Delete Maintenance Confirmation Sheet */}
       {deleteMaintId && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center px-4 pb-8">
-          <div className="bg-[#1c1c1e] rounded-2xl w-full max-w-lg p-5 border border-[#1a1a1a]">
-            <p className="text-white font-semibold text-center mb-1">Delete Service Record?</p>
-            <p className="text-[#888] text-xs text-center mb-4 font-sans">This permanent change resets your vehicle service timeline</p>
+        <Modal
+          title="Delete Service Record?"
+          onClose={() => setDeleteMaintId(null)}
+          align="sheet"
+          footer={
             <div className="flex gap-3">
-              <button onClick={() => setDeleteMaintId(null)} className="flex-1 py-3 rounded-xl bg-black border border-[#1a1a1a] text-white text-sm font-medium">Keep</button>
-              <button onClick={() => deleteMaint(deleteMaintId)} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-sm font-medium font-mono">Delete record</button>
+              <button type="button" onClick={() => setDeleteMaintId(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Keep</button>
+              <button type="button" onClick={() => deleteMaint(deleteMaintId)} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold">Delete record</button>
             </div>
-          </div>
-        </div>
+          }
+        >
+          <p className="text-center text-sm text-[#888]">This permanent change resets your vehicle service timeline</p>
+        </Modal>
       )}
     </>
   );

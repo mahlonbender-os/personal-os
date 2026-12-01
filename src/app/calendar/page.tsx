@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import LocationAutocomplete from '@/components/LocationAutocomplete';
 import PullToRefresh from '@/components/PullToRefresh';
+import Modal from '@/components/Modal';
 import { freshFetch } from '@/lib/freshFetch';
 
 interface CalendarEvent {
@@ -88,7 +89,7 @@ function TimeSelect({ value, onChange }: { value: string; onChange: (v: string) 
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="text-sm text-[#f0a050] bg-transparent outline-none text-right"
+      className="text-base text-[#f0a050] bg-transparent outline-none text-right"
     >
       {!value && <option value="">Select</option>}
       {options.map((opt) => (
@@ -416,31 +417,35 @@ export default function CalendarPage() {
 
       {/* Add New Event Popup Card Overlay */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4" onClick={() => setShowAddModal(false)}>
-          <div className="bg-[#1c1c1e] border border-[#1a1a1a] w-full max-w-md rounded-2xl max-h-[90dvh] overflow-y-auto overscroll-contain pb-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-[#1a1a1a] sticky top-0 bg-[#1c1c1e] z-10">
-              <button onClick={() => setShowAddModal(false)} className="text-[#555] text-sm font-semibold">Cancel</button>
-              <h2 className="text-base font-bold font-mono text-white uppercase tracking-wide">New Event</h2>
-              <button onClick={handleAddEvent} disabled={saving || !newEvent.title || !newEvent.date}
-                className="text-[#f0a050] text-sm font-bold uppercase tracking-wider disabled:opacity-30">
-                {saving ? 'Saving…' : 'Add'}
-              </button>
-            </div>
-            
-            <div className="px-5 py-4 space-y-4 pb-8">
+        <Modal
+          title="New Event"
+          onClose={() => setShowAddModal(false)}
+          align="center"
+          footer={
+            <button
+              type="button"
+              onClick={handleAddEvent}
+              disabled={saving || !newEvent.title || !newEvent.date}
+              className="w-full py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-40"
+            >
+              {saving ? 'Saving…' : 'Add'}
+            </button>
+          }
+        >
+          <div className="space-y-4">
               <div>
                 <label className="block text-xs uppercase text-[#555] font-mono mb-1">Event Title Statement *</label>
                 <input type="text" value={newEvent.title}
                   onChange={(e) => setNewEvent(p => ({ ...p, title: e.target.value }))}
                   placeholder="What is scheduled?"
-                  className="w-full bg-black border border-[#1a1a1a] rounded-xl p-3 text-sm text-white focus:outline-none focus:border-[#f0a050]"
+                  className="w-full bg-black border border-[#1a1a1a] rounded-xl p-3 text-base text-white focus:outline-none focus:border-[#f0a050]"
                   autoFocus
                 />
               </div>
               
               <div>
                 <label className="block text-xs uppercase text-[#555] font-mono mb-1">Geographic Location</label>
-                <div className="rounded-xl bg-black overflow-hidden border border-[#1a1a1a]">
+                <div className="rounded-xl bg-black border border-[#1a1a1a]">
                   <LocationAutocomplete
                     value={newEvent.location}
                     onChange={(val) => setNewEvent(p => ({ ...p, location: val }))}
@@ -462,7 +467,7 @@ export default function CalendarPage() {
                   <span className="text-sm text-white font-mono uppercase tracking-wide text-xs">Date Input</span>
                   <input type="date" value={newEvent.date}
                     onChange={(e) => setNewEvent(p => ({ ...p, date: e.target.value }))}
-                    className="text-sm text-[#f0a050] bg-transparent outline-none text-right font-mono"
+                    className="text-base text-[#f0a050] bg-transparent outline-none text-right font-mono"
                   />
                 </div>
                 
@@ -485,7 +490,7 @@ export default function CalendarPage() {
                 <textarea value={newEvent.description}
                   onChange={(e) => setNewEvent(p => ({ ...p, description: e.target.value }))}
                   placeholder="Optional details..." rows={3}
-                  className="w-full bg-black border border-[#1a1a1a] rounded-xl p-3 text-sm text-white focus:outline-none focus:border-[#f0a050] resize-none"
+                  className="w-full bg-black border border-[#1a1a1a] rounded-xl p-3 text-base text-white focus:outline-none focus:border-[#f0a050] resize-none"
                 />
               </div>
               
@@ -497,7 +502,7 @@ export default function CalendarPage() {
                       <span className="text-xs font-mono text-white uppercase tracking-wider">Calendar</span>
                       <select value={newEvent.calendarId}
                         onChange={(e) => setNewEvent(p => ({ ...p, calendarId: e.target.value }))}
-                        className="text-sm text-[#f0a050] bg-transparent outline-none text-right max-w-[55%] truncate font-medium">
+                        className="text-base text-[#f0a050] bg-transparent outline-none text-right max-w-[55%] truncate font-medium">
                         <option value="primary" className="bg-[#1c1c1e] text-white">Primary</option>
                         {calendars.map((cal: any) => (
                           <option key={cal.id} value={cal.id} className="bg-[#1c1c1e] text-white">{cal.summary}</option>
@@ -507,37 +512,39 @@ export default function CalendarPage() {
                   </div>
                 </div>
               )}
-            </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Viewport Fixed Delete Confirmation Sheet */}
       {deleteConfirmEntry && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center px-4 pb-8">
-          <div className="bg-[#1c1c1e] rounded-2xl w-full max-w-md p-5 border border-[#1a1a1a] space-y-4 shadow-2xl">
-            <div className="text-center space-y-1">
-              <h3 className="text-base font-bold text-white font-mono uppercase tracking-wide">Drop Calendar Event?</h3>
-              <p className="text-xs text-[#555]">This action will permanently erase this schedule entry from Google servers.</p>
-            </div>
+        <Modal
+          title="Drop Calendar Event?"
+          onClose={() => setDeleteConfirmEntry(null)}
+          align="sheet"
+          footer={
             <div className="flex gap-3">
-              <button 
-                onClick={() => setDeleteConfirmEntry(null)} 
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmEntry(null)}
                 disabled={deleting}
-                className="flex-1 bg-black border border-[#1a1a1a] text-white py-3 rounded-xl text-sm font-medium transition-opacity disabled:opacity-40"
+                className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold disabled:opacity-40"
               >
                 Keep
               </button>
-              <button 
-                onClick={handleDeleteEvent} 
+              <button
+                type="button"
+                onClick={handleDeleteEvent}
                 disabled={deleting}
-                className="flex-1 bg-[#ef4444] text-white py-3 rounded-xl text-sm font-bold transition-opacity disabled:opacity-50"
+                className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold disabled:opacity-50"
               >
                 {deleting ? 'Deleting…' : 'Delete Event'}
               </button>
             </div>
-          </div>
-        </div>
+          }
+        >
+          <p className="text-center text-sm text-[#888]">This action will permanently erase this schedule entry from Google servers.</p>
+        </Modal>
       )}
     </>
   );

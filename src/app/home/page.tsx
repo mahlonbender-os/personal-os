@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import PullToRefresh from '@/components/PullToRefresh';
+import Modal from '@/components/Modal';
 import { clearStorageKeys, freshFetch } from '@/lib/freshFetch';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -745,28 +746,38 @@ export default function HomePage() {
 
       {/* Edit Profile Modal */}
       {showEditProfile && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4">
-          <div className="bg-[#1c1c1e] rounded-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain pb-6">
-            <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-[#2a2a2a]">
-              <h2 className="text-white font-semibold">Edit Home Profile</h2>
-              <button onClick={() => setShowEditProfile(false)} className="text-[#555] text-sm">Cancel</button>
-            </div>
-            <div className="px-5 pt-4 space-y-3">
+        <Modal
+          title="Edit Home Profile"
+          onClose={() => setShowEditProfile(false)}
+          align="center"
+          footer={
+            <button
+              type="button"
+              onClick={saveProfile}
+              disabled={saving}
+              className="w-full py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          }
+        >
+          <div className="space-y-3">
 
               {/* Property */}
               <p className="text-[#555] text-xs font-semibold uppercase tracking-wider">Property</p>
               {[
-                { key: 'address', label: 'Address', type: 'text' },
-                { key: 'purchase_date', label: 'Purchase Date', type: 'date' },
-                { key: 'purchase_price', label: 'Purchase Price', type: 'number' },
-              ].map(({ key, label, type }) => (
+                { key: 'address', label: 'Address', type: 'text', inputMode: undefined },
+                { key: 'purchase_date', label: 'Purchase Date', type: 'date', inputMode: undefined },
+                { key: 'purchase_price', label: 'Purchase Price', type: 'number', inputMode: 'decimal' as const },
+              ].map(({ key, label, type, inputMode }) => (
                 <div key={key}>
                   <label className="text-[#888] text-xs block mb-1">{label}</label>
                   <input
                     type={type}
+                    inputMode={inputMode}
                     value={(editProfileForm as any)[key] ?? ''}
                     onChange={(e) => setEditProfileForm({ ...editProfileForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050]"
+                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
                   />
                 </div>
               ))}
@@ -774,18 +785,19 @@ export default function HomePage() {
               {/* HELOC */}
               <p className="text-[#555] text-xs font-semibold uppercase tracking-wider pt-2">HELOC</p>
               {[
-                { key: 'heloc_lender', label: 'Lender', type: 'text' },
-                { key: 'heloc_credit_limit', label: 'Credit Limit', type: 'number' },
-                { key: 'heloc_interest_rate', label: 'Interest Rate (%)', type: 'number' },
-                { key: 'heloc_draw_period_end', label: 'Draw Period End', type: 'date' },
-              ].map(({ key, label, type }) => (
+                { key: 'heloc_lender', label: 'Lender', type: 'text', inputMode: undefined },
+                { key: 'heloc_credit_limit', label: 'Credit Limit', type: 'number', inputMode: 'decimal' as const },
+                { key: 'heloc_interest_rate', label: 'Interest Rate (%)', type: 'number', inputMode: 'decimal' as const },
+                { key: 'heloc_draw_period_end', label: 'Draw Period End', type: 'date', inputMode: undefined },
+              ].map(({ key, label, type, inputMode }) => (
                 <div key={key}>
                   <label className="text-[#888] text-xs block mb-1">{label}</label>
                   <input
                     type={type}
+                    inputMode={inputMode}
                     value={(editProfileForm as any)[key] ?? ''}
                     onChange={(e) => setEditProfileForm({ ...editProfileForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050]"
+                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
                   />
                 </div>
               ))}
@@ -793,18 +805,19 @@ export default function HomePage() {
               {/* Mortgage */}
               <p className="text-[#555] text-xs font-semibold uppercase tracking-wider pt-2">Mortgage</p>
               {[
-                { key: 'mortgage_lender', label: 'Lender', type: 'text' },
-                { key: 'mortgage_original_balance', label: 'Starting Balance', type: 'number' },
-                { key: 'mortgage_interest_rate', label: 'Interest Rate (%)', type: 'number' },
-                { key: 'mortgage_payoff_date', label: 'Est. Payoff Date', type: 'date' },
-              ].map(({ key, label, type }) => (
+                { key: 'mortgage_lender', label: 'Lender', type: 'text', inputMode: undefined },
+                { key: 'mortgage_original_balance', label: 'Starting Balance', type: 'number', inputMode: 'decimal' as const },
+                { key: 'mortgage_interest_rate', label: 'Interest Rate (%)', type: 'number', inputMode: 'decimal' as const },
+                { key: 'mortgage_payoff_date', label: 'Est. Payoff Date', type: 'date', inputMode: undefined },
+              ].map(({ key, label, type, inputMode }) => (
                 <div key={key}>
                   <label className="text-[#888] text-xs block mb-1">{label}</label>
                   <input
                     type={type}
+                    inputMode={inputMode}
                     value={(editProfileForm as any)[key] ?? ''}
                     onChange={(e) => setEditProfileForm({ ...editProfileForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050]"
+                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
                   />
                 </div>
               ))}
@@ -817,30 +830,31 @@ export default function HomePage() {
                   value={editProfileForm.notes ?? ''}
                   onChange={(e) => setEditProfileForm({ ...editProfileForm, notes: e.target.value })}
                   rows={3}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050] resize-none"
+                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050] resize-none"
                 />
               </div>
-              <button
-                onClick={saveProfile}
-                disabled={saving}
-                className="w-full py-3 rounded-xl bg-[#f0a050] text-black font-semibold text-sm disabled:opacity-50"
-              >
-                {saving ? 'Saving…' : 'Save'}
-              </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Add / Edit Maintenance Modal */}
       {showAddMaintenance && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4">
-          <div className="bg-[#1c1c1e] rounded-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain pb-6">
-            <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-[#2a2a2a]">
-              <h2 className="text-white font-semibold">{editMaintenance ? 'Edit Maintenance' : 'Add Maintenance'}</h2>
-              <button onClick={() => setShowAddMaintenance(false)} className="text-[#555] text-sm">Cancel</button>
-            </div>
-            <div className="px-5 pt-4 space-y-3">
+        <Modal
+          title={editMaintenance ? 'Edit Maintenance' : 'Add Maintenance'}
+          onClose={() => setShowAddMaintenance(false)}
+          align="center"
+          footer={
+            <button
+              type="button"
+              onClick={saveMaintenance}
+              disabled={saving || !maintenanceForm.title}
+              className="w-full py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : editMaintenance ? 'Update' : 'Add'}
+            </button>
+          }
+        >
+          <div className="space-y-3">
               <div>
                 <label className="text-[#888] text-xs block mb-1">Title *</label>
                 <input
@@ -848,7 +862,7 @@ export default function HomePage() {
                   value={maintenanceForm.title ?? ''}
                   onChange={(e) => setMaintenanceForm({ ...maintenanceForm, title: e.target.value })}
                   placeholder="e.g. Replace HVAC filter"
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050]"
+                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
                 />
               </div>
               <div>
@@ -856,7 +870,7 @@ export default function HomePage() {
                 <select
                   value={maintenanceForm.category ?? ''}
                   onChange={(e) => setMaintenanceForm({ ...maintenanceForm, category: e.target.value })}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050]"
+                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
                 >
                   <option value="">Select category</option>
                   {MAINTENANCE_CATEGORIES.map((c) => (
@@ -865,18 +879,19 @@ export default function HomePage() {
                 </select>
               </div>
               {[
-                { key: 'due_date', label: 'Due Date', type: 'date' },
-                { key: 'completed_date', label: 'Completed Date', type: 'date' },
-                { key: 'cost', label: 'Cost', type: 'number' },
-                { key: 'contractor', label: 'Contractor / Shop', type: 'text' },
-              ].map(({ key, label, type }) => (
+                { key: 'due_date', label: 'Due Date', type: 'date', inputMode: undefined },
+                { key: 'completed_date', label: 'Completed Date', type: 'date', inputMode: undefined },
+                { key: 'cost', label: 'Cost', type: 'number', inputMode: 'decimal' as const },
+                { key: 'contractor', label: 'Contractor / Shop', type: 'text', inputMode: undefined },
+              ].map(({ key, label, type, inputMode }) => (
                 <div key={key}>
                   <label className="text-[#888] text-xs block mb-1">{label}</label>
                   <input
                     type={type}
+                    inputMode={inputMode}
                     value={(maintenanceForm as any)[key] ?? ''}
                     onChange={(e) => setMaintenanceForm({ ...maintenanceForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050]"
+                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
                   />
                 </div>
               ))}
@@ -886,7 +901,7 @@ export default function HomePage() {
                   value={maintenanceForm.notes ?? ''}
                   onChange={(e) => setMaintenanceForm({ ...maintenanceForm, notes: e.target.value })}
                   rows={2}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050] resize-none"
+                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050] resize-none"
                 />
               </div>
               <div className="flex items-center justify-between">
@@ -912,33 +927,35 @@ export default function HomePage() {
                   <label className="text-[#888] text-xs block mb-1">Recurrence (months)</label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     value={maintenanceForm.recurrence_months ?? ''}
                     onChange={(e) => setMaintenanceForm({ ...maintenanceForm, recurrence_months: parseInt(e.target.value) })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050]"
+                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
                   />
                 </div>
               )}
-              <button
-                onClick={saveMaintenance}
-                disabled={saving || !maintenanceForm.title}
-                className="w-full py-3 rounded-xl bg-[#f0a050] text-black font-semibold text-sm disabled:opacity-50"
-              >
-                {saving ? 'Saving…' : editMaintenance ? 'Update' : 'Add'}
-              </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Add / Edit Project Modal */}
       {showAddProject && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center px-4">
-          <div className="bg-[#1c1c1e] rounded-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain pb-6">
-            <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-[#2a2a2a]">
-              <h2 className="text-white font-semibold">{editProject ? 'Edit Project' : 'Add Project'}</h2>
-              <button onClick={() => setShowAddProject(false)} className="text-[#555] text-sm">Cancel</button>
-            </div>
-            <div className="px-5 pt-4 space-y-3">
+        <Modal
+          title={editProject ? 'Edit Project' : 'Add Project'}
+          onClose={() => setShowAddProject(false)}
+          align="center"
+          footer={
+            <button
+              type="button"
+              onClick={saveProject}
+              disabled={saving || !projectForm.title}
+              className="w-full py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : editProject ? 'Update' : 'Add'}
+            </button>
+          }
+        >
+          <div className="space-y-3">
               <div>
                 <label className="text-[#888] text-xs block mb-1">Title *</label>
                 <input
@@ -946,7 +963,7 @@ export default function HomePage() {
                   value={projectForm.title ?? ''}
                   onChange={(e) => setProjectForm({ ...projectForm, title: e.target.value })}
                   placeholder="e.g. Kitchen remodel"
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050]"
+                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
                 />
               </div>
               <div>
@@ -971,23 +988,24 @@ export default function HomePage() {
                   value={projectForm.description ?? ''}
                   onChange={(e) => setProjectForm({ ...projectForm, description: e.target.value })}
                   rows={2}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050] resize-none"
+                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050] resize-none"
                 />
               </div>
               {[
-                { key: 'estimated_cost', label: 'Estimated Cost', type: 'number' },
-                { key: 'actual_cost', label: 'Actual Cost', type: 'number' },
-                { key: 'start_date', label: 'Start Date', type: 'date' },
-                { key: 'completion_date', label: 'Completion Date', type: 'date' },
-                { key: 'funded_by', label: 'Funded By (e.g. HELOC, Cash)', type: 'text' },
-              ].map(({ key, label, type }) => (
+                { key: 'estimated_cost', label: 'Estimated Cost', type: 'number', inputMode: 'decimal' as const },
+                { key: 'actual_cost', label: 'Actual Cost', type: 'number', inputMode: 'decimal' as const },
+                { key: 'start_date', label: 'Start Date', type: 'date', inputMode: undefined },
+                { key: 'completion_date', label: 'Completion Date', type: 'date', inputMode: undefined },
+                { key: 'funded_by', label: 'Funded By (e.g. HELOC, Cash)', type: 'text', inputMode: undefined },
+              ].map(({ key, label, type, inputMode }) => (
                 <div key={key}>
                   <label className="text-[#888] text-xs block mb-1">{label}</label>
                   <input
                     type={type}
+                    inputMode={inputMode}
                     value={(projectForm as any)[key] ?? ''}
                     onChange={(e) => setProjectForm({ ...projectForm, [key]: e.target.value })}
-                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050]"
+                    className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050]"
                   />
                 </div>
               ))}
@@ -997,47 +1015,45 @@ export default function HomePage() {
                   value={projectForm.notes ?? ''}
                   onChange={(e) => setProjectForm({ ...projectForm, notes: e.target.value })}
                   rows={2}
-                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#f0a050] resize-none"
+                  className="w-full bg-[#111] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-white text-base focus:outline-none focus:border-[#f0a050] resize-none"
                 />
               </div>
-              <button
-                onClick={saveProject}
-                disabled={saving || !projectForm.title}
-                className="w-full py-3 rounded-xl bg-[#f0a050] text-black font-semibold text-sm disabled:opacity-50"
-              >
-                {saving ? 'Saving…' : editProject ? 'Update' : 'Add'}
-              </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Delete Maintenance Confirm */}
       {deleteMaintenanceId && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center px-4 pb-8">
-          <div className="bg-[#1c1c1e] rounded-2xl w-full max-w-sm p-5">
-            <p className="text-white font-semibold text-center mb-1">Delete Entry?</p>
-            <p className="text-[#888] text-sm text-center mb-5">This cannot be undone.</p>
+        <Modal
+          title="Delete Entry?"
+          onClose={() => setDeleteMaintenanceId(null)}
+          align="sheet"
+          footer={
             <div className="flex gap-3">
-              <button onClick={() => setDeleteMaintenanceId(null)} className="flex-1 py-3 rounded-xl bg-[#1a1a1a] text-white text-sm font-semibold">Cancel</button>
-              <button onClick={deleteMaintenance} disabled={saving} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-sm font-semibold disabled:opacity-50">Delete</button>
+              <button type="button" onClick={() => setDeleteMaintenanceId(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={deleteMaintenance} disabled={saving} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold disabled:opacity-50">Delete</button>
             </div>
-          </div>
-        </div>
+          }
+        >
+          <p className="text-center text-sm text-[#888]">This cannot be undone.</p>
+        </Modal>
       )}
 
       {/* Delete Project Confirm */}
       {deleteProjectId && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end justify-center px-4 pb-8">
-          <div className="bg-[#1c1c1e] rounded-2xl w-full max-w-sm p-5">
-            <p className="text-white font-semibold text-center mb-1">Delete Project?</p>
-            <p className="text-[#888] text-sm text-center mb-5">This cannot be undone.</p>
+        <Modal
+          title="Delete Project?"
+          onClose={() => setDeleteProjectId(null)}
+          align="sheet"
+          footer={
             <div className="flex gap-3">
-              <button onClick={() => setDeleteProjectId(null)} className="flex-1 py-3 rounded-xl bg-[#1a1a1a] text-white text-sm font-semibold">Cancel</button>
-              <button onClick={deleteProject} disabled={saving} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-sm font-semibold disabled:opacity-50">Delete</button>
+              <button type="button" onClick={() => setDeleteProjectId(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={deleteProject} disabled={saving} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold disabled:opacity-50">Delete</button>
             </div>
-          </div>
-        </div>
+          }
+        >
+          <p className="text-center text-sm text-[#888]">This cannot be undone.</p>
+        </Modal>
       )}
     </>
   );

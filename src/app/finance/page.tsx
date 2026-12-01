@@ -1891,7 +1891,7 @@ function FinancePageInner() {
               </div>
               <div className="flex items-center px-4 py-3">
                 <span className="text-sm text-[#888] w-24 flex-shrink-0">Score</span>
-                <input type="number" placeholder="750" min="300" max="850" value={scoreForm.score}
+                <input type="number" inputMode="numeric" placeholder="750" min="300" max="850" value={scoreForm.score}
                   onChange={e => setScoreForm(f => ({ ...f, score: e.target.value }))}
                   className="flex-1 bg-transparent text-base text-white text-right outline-none placeholder-[#444]" />
               </div>

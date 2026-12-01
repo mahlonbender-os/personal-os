@@ -107,13 +107,13 @@ function ModalRow({label, children}: {label:string; children:React.ReactNode}) {
   );
 }
 
-function ModalInput({value, onChange, type='text', placeholder=''}: {value:string; onChange:(v:string)=>void; type?:string; placeholder?:string}) {
-  return <input type={type} value={value} placeholder={placeholder} onChange={e=>onChange(e.target.value)} className="bg-transparent text-sm text-white text-right outline-none placeholder-[#444] w-full"/>;
+function ModalInput({value, onChange, type='text', placeholder='', inputMode}: {value:string; onChange:(v:string)=>void; type?:string; placeholder?:string; inputMode?: 'decimal' | 'numeric'}) {
+  return <input type={type} inputMode={inputMode} value={value} placeholder={placeholder} onChange={e=>onChange(e.target.value)} className="bg-transparent text-base text-white text-right outline-none placeholder-[#444] w-full"/>;
 }
 
 function ModalSelect({value, onChange, options}: {value:string; onChange:(v:string)=>void; options:string[]}) {
   return (
-    <select value={value} onChange={e=>onChange(e.target.value)} className="bg-transparent text-sm text-white text-right outline-none appearance-none bg-[#2c2c2e] w-full">
+    <select value={value} onChange={e=>onChange(e.target.value)} className="bg-transparent text-base text-white text-right outline-none appearance-none bg-[#2c2c2e] w-full">
       <option value="" className="bg-[#2c2c2e]">Select…</option>
       {options.map(o=><option key={o} value={o} className="bg-[#2c2c2e]">{o}</option>)}
     </select>
@@ -155,10 +155,10 @@ function FuelModal({onClose, onSaved}: {onClose:()=>void; onSaved:()=>void}) {
     <MiniModal title="Log Fuel" onClose={onClose} onSave={handleSave} saving={saving} error={error}>
       <div className="rounded-xl bg-[#2c2c2e] overflow-hidden">
         <ModalRow label="Date"><ModalInput type="date" value={form.date} onChange={v=>set('date',v)}/></ModalRow>
-        <ModalRow label="Gallons"><ModalInput type="number" value={form.gallons} onChange={v=>set('gallons',v)} placeholder="0.000"/></ModalRow>
-        <ModalRow label="Price/gal ($)"><ModalInput type="number" value={form.price_per_gallon} onChange={v=>set('price_per_gallon',v)} placeholder="3.499"/></ModalRow>
-        <ModalRow label="Total ($)"><ModalInput type="number" value={form.total_cost} onChange={v=>set('total_cost',v)} placeholder="Auto-calc"/></ModalRow>
-        <ModalRow label="Odometer"><ModalInput type="number" value={form.odometer} onChange={v=>set('odometer',v)} placeholder="Optional"/></ModalRow>
+        <ModalRow label="Gallons"><ModalInput type="number" inputMode="decimal" value={form.gallons} onChange={v=>set('gallons',v)} placeholder="0.000"/></ModalRow>
+        <ModalRow label="Price/gal ($)"><ModalInput type="number" inputMode="decimal" value={form.price_per_gallon} onChange={v=>set('price_per_gallon',v)} placeholder="3.499"/></ModalRow>
+        <ModalRow label="Total ($)"><ModalInput type="number" inputMode="decimal" value={form.total_cost} onChange={v=>set('total_cost',v)} placeholder="Auto-calc"/></ModalRow>
+        <ModalRow label="Odometer"><ModalInput type="number" inputMode="numeric" value={form.odometer} onChange={v=>set('odometer',v)} placeholder="Optional"/></ModalRow>
         <ModalRow label="Station"><ModalInput value={form.station} onChange={v=>set('station',v)} placeholder="Optional"/></ModalRow>
       </div>
     </MiniModal>
