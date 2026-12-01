@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 type ModalProps = {
@@ -12,6 +12,8 @@ type ModalProps = {
   align?: 'center' | 'sheet';
 };
 
+type ViewportBox = { height: number; offsetTop: number };
+
 export default function Modal({
   title,
   onClose,
@@ -20,6 +22,8 @@ export default function Modal({
   headerRight,
   align = 'center',
 }: ModalProps) {
+  const [viewport, setViewport] = useState<ViewportBox | null>(null);
+
   useEffect(() => {
     const scrollY = window.scrollY;
     const body = document.body;
@@ -47,12 +51,45 @@ export default function Modal({
     };
   }, [onClose]);
 
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      setViewport((prev) => {
+        if (prev && prev.height === vv.height && prev.offsetTop === vv.offsetTop) return prev;
+        return { height: vv.height, offsetTop: vv.offsetTop };
+      });
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, []);
+
+  const keyboardOpen =
+    viewport != null && typeof window !== 'undefined' && window.innerHeight - viewport.height > 120;
+
+  // The footer owns the home-indicator inset. The overlay only keeps a small
+  // gap so safe-area is not applied twice. While the keyboard is up, the
+  // visual viewport already ends above it, so the footer drops the inset.
+  const overlayPadBottom = footer || keyboardOpen ? '0.75rem' : 'max(0.75rem, env(safe-area-inset-bottom))';
+  const footerPadBottom = keyboardOpen ? '0.75rem' : 'max(0.75rem, env(safe-area-inset-bottom))';
+  const dialogMaxHeight = viewport
+    ? `calc(${viewport.height}px - max(0.75rem, env(safe-area-inset-top)) - ${overlayPadBottom})`
+    : '90dvh';
+
   const dialog = (
     <div
-      className={`fixed inset-0 z-[80] flex justify-center overflow-hidden bg-black/70 px-4 ${align === 'sheet' ? 'items-end' : 'items-center'}`}
+      className={`fixed inset-x-0 z-[80] flex justify-center overflow-hidden bg-black/70 px-4 ${align === 'sheet' ? 'items-end' : 'items-center'}`}
       style={{
+        top: viewport ? viewport.offsetTop : 0,
+        height: viewport ? viewport.height : undefined,
+        bottom: viewport ? 'auto' : 0,
         paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+        paddingBottom: overlayPadBottom,
       }}
       onClick={onClose}
     >
@@ -60,8 +97,8 @@ export default function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#1a1a1a] bg-[#1c1c1e]"
-        style={{ maxHeight: '90dvh', maxWidth: 'min(32rem, 100%)' }}
+        className="flex w-full max-w-lg min-h-0 flex-col overflow-hidden rounded-2xl border border-[#1a1a1a] bg-[#1c1c1e]"
+        style={{ maxHeight: dialogMaxHeight, maxWidth: 'min(32rem, 100%)' }}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#1c1c1e] px-5 py-4">
@@ -77,7 +114,7 @@ export default function Modal({
         {footer ? (
           <div
             className="shrink-0 border-t border-[#1a1a1a] bg-[#1c1c1e] px-4 pt-3"
-            style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+            style={{ paddingBottom: footerPadBottom }}
           >
             {footer}
           </div>

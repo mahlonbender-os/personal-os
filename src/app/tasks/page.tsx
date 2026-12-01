@@ -479,7 +479,7 @@ function AddTaskSheet({ listId, onClose, onSave }: {
                 value={title}
                 onChange={e => setTitle(e.target.value)}
                 placeholder="What operational log needs tracking?"
-                className="w-full bg-black border border-[#1a1a1a] rounded-xl px-4 py-3 text-sm text-white placeholder-[#333] outline-none focus:border-[#f0a050]"
+                className="w-full bg-black border border-[#1a1a1a] rounded-xl px-4 py-3 text-base text-white placeholder-[#333] outline-none focus:border-[#f0a050]"
                 autoFocus
               />
             </div>
@@ -491,7 +491,7 @@ function AddTaskSheet({ listId, onClose, onSave }: {
                 onChange={e => setNotes(e.target.value)}
                 placeholder="Add structural description notations..."
                 rows={3}
-                className="w-full mt-1 bg-black border border-[#1a1a1a] rounded-xl px-4 py-3 text-sm text-white placeholder-[#333] outline-none focus:border-[#f0a050] resize-none"
+                className="w-full mt-1 bg-black border border-[#1a1a1a] rounded-xl px-4 py-3 text-base text-white placeholder-[#333] outline-none focus:border-[#f0a050] resize-none"
               />
             </div>
             
@@ -502,7 +502,7 @@ function AddTaskSheet({ listId, onClose, onSave }: {
                   type="date"
                   value={dueDate}
                   onChange={e => setDueDate(e.target.value)}
-                  className="w-full mt-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2.5 text-sm text-[#f0a050] outline-none"
+                  className="w-full mt-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2.5 text-base text-[#f0a050] outline-none"
                 />
               </div>
               <div>
@@ -511,7 +511,7 @@ function AddTaskSheet({ listId, onClose, onSave }: {
                   type="time"
                   value={dueTime}
                   onChange={e => setDueTime(e.target.value)}
-                  className="w-full mt-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2.5 text-sm text-[#f0a050] outline-none"
+                  className="w-full mt-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2.5 text-base text-[#f0a050] outline-none"
                 />
               </div>
             </div>
@@ -527,7 +527,7 @@ function AddTaskSheet({ listId, onClose, onSave }: {
                       value={s}
                       onChange={e => updateSubtask(i, e.target.value)}
                       placeholder={`Checkpoint node ${i + 1}`}
-                      className="flex-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2 text-sm text-white placeholder-[#333] outline-none focus:border-[#f0a050]"
+                      className="flex-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2 text-base text-white placeholder-[#333] outline-none focus:border-[#f0a050]"
                     />
                     <button onClick={() => removeSubtask(i)} className="p-1 text-[#555] active:text-[#ef4444]">
                       <X className="w-4 h-4" />

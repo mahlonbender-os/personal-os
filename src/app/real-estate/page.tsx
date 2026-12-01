@@ -166,19 +166,21 @@ export default function RealEstateOptimizationPage() {
                   <label className="block text-xs text-[#888] mb-1">HELOC rate (%)</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     value={helocRate}
                     onChange={(e) => setHelocRate(e.target.value)}
-                    className="w-full bg-black border border-[#1a1a1a] rounded-lg p-2 font-mono text-sm text-white focus:outline-none focus:border-[#f0a050]"
+                    className="w-full bg-black border border-[#1a1a1a] rounded-lg p-2 font-mono text-base text-white focus:outline-none focus:border-[#f0a050]"
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-[#888] mb-1">Extra payment ($)</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     value={extraPayment}
                     onChange={(e) => setExtraPayment(e.target.value)}
-                    className="w-full bg-black border border-[#1a1a1a] rounded-lg p-2 font-mono text-sm text-white focus:outline-none focus:border-[#f0a050]"
+                    className="w-full bg-black border border-[#1a1a1a] rounded-lg p-2 font-mono text-base text-white focus:outline-none focus:border-[#f0a050]"
                   />
                 </div>
                 <div className="bg-black/50 border border-[#1a1a1a] rounded-lg p-3 space-y-2">
