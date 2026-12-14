@@ -96,6 +96,8 @@ export default function FinanceOverview({
   const [categories, setCategories] = useState<Slice[]>([]);
   const [merchants, setMerchants] = useState<{ merchant: string; total: number }[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [historySource, setHistorySource] = useState<'daily' | 'balances'>('balances');
+  const [showMahlon, setShowMahlon] = useState(true);
   const [range, setRange] = useState('1Y');
   const [loading, setLoading] = useState(true);
   const generation = useRef(0);
@@ -114,6 +116,7 @@ export default function FinanceOverview({
         setTrend(cached.trend);
         setCategories(cached.categories);
         setGoals(Array.isArray(cached.goals) ? cached.goals : []);
+        setHistorySource(cached.historySource);
         setLoading(false);
       } else {
         try { localStorage.removeItem(CACHE_KEY); } catch { /* ignore */ }
@@ -167,6 +170,7 @@ export default function FinanceOverview({
       if (cf && [cf.income, cf.expenses, cf.net].every(Number.isFinite)) setCashFlow(cf);
       if (nw) setNetWorth(nw);
       setHistory(nwHistory);
+      setHistorySource(historySource);
       setTransactions(tx);
       setBills(bl);
       setTrend(trendMonths);
@@ -194,6 +198,9 @@ export default function FinanceOverview({
 
   const points = history
     .map((point) => ({ date: String(point?.date || '').slice(0, 10), value: parseFloat(String(point?.net_worth ?? '')) }))
+    .filter((point) => /^\d{4}-\d{2}-\d{2}$/.test(point.date) && Number.isFinite(point.value));
+  const mahlonPoints = history
+    .map((point) => ({ date: String(point?.date || '').slice(0, 10), value: parseFloat(String(point?.mahlon_net_worth ?? '')) }))
     .filter((point) => /^\d{4}-\d{2}-\d{2}$/.test(point.date) && Number.isFinite(point.value));
 
   const timeline = [...bills]
@@ -226,21 +233,47 @@ export default function FinanceOverview({
           {netWorth ? <CountUp value={netWorth.netWorth} format={money} /> : '—'}
         </p>
         {netWorth?.asOf ? <p className="t-micro mt-1 text-muted">As of {netWorth.asOf}</p> : null}
+        {netWorth && Number.isFinite(netWorth.mahlonNetWorth) ? (
+          <div className="mt-3 border-t border-hairline pt-3">
+            <p className="t-label text-transfer">Mahlon only</p>
+            <p className="mt-0.5 font-mono text-lg font-bold text-money">{money(netWorth.mahlonNetWorth)}</p>
+            <p className="t-micro mt-1 text-muted">
+              {historySource === 'daily' ? 'From the latest daily snapshot' : 'From the balances sheet'}
+            </p>
+          </div>
+        ) : null}
         {netWorth ? (
           <div className="mt-3 flex gap-4 font-mono text-[13px]">
             <span className="text-money">Assets {money(netWorth.totalAssets)}</span>
             <span className="text-debt">Liabilities {money(netWorth.totalLiabilities)}</span>
           </div>
         ) : null}
-        <div className="mt-4">
+        <div className="mt-4" onClick={(event) => event.stopPropagation()}>
           <Chart
             points={points}
+            overlay={showMahlon && mahlonPoints.length ? { points: mahlonPoints, color: 'var(--green)' } : undefined}
             formatValue={money}
             ranges={CHART_RANGES.map((item) => ({ ...item }))}
             range={range}
             onRange={setRange}
             ariaLabel="Net worth"
           />
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="t-micro flex items-center gap-1.5 text-muted">
+              <span className="h-2 w-2 rounded-full bg-amber" />
+              Sheet net worth
+            </span>
+            {mahlonPoints.length ? (
+              <button
+                type="button"
+                onClick={() => setShowMahlon((on) => !on)}
+                className={`t-micro flex items-center gap-1.5 ${showMahlon ? 'text-money' : 'text-muted'}`}
+              >
+                <span className={`h-2 w-2 rounded-full ${showMahlon ? 'bg-money' : 'bg-white/20'}`} />
+                Mahlon only
+              </button>
+            ) : null}
+          </div>
         </div>
       </Card>
 

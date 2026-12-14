@@ -107,6 +107,7 @@ export default function RealEstateOptimizationPage() {
   const mortgage = data?.primaryMortgage ?? 0;
   const heloc = data?.helocBalance ?? 0;
   const equity = homeValue - mortgage - heloc;
+  const availableAt80 = Math.max(0, homeValue * 0.8 - mortgage - heloc);
   const ltv = homeValue > 0 ? ((mortgage + heloc) / homeValue) * 100 : null;
 
   return (
@@ -137,6 +138,10 @@ export default function RealEstateOptimizationPage() {
                   <CountUp value={equity} format={money} />
                 </p>
                 <p className="t-micro mt-1 text-muted">Home value minus mortgage minus HELOC</p>
+                <div className="mt-4 border-t border-hairline pt-3">
+                  <p className="t-label text-muted">Available at 80%</p>
+                  <p className="mt-1 font-mono text-lg font-bold text-amber">{money(availableAt80)}</p>
+                </div>
                 <div className="mt-4 grid grid-cols-3 gap-2">
                   <div>
                     <p className="t-micro text-muted">Home</p>
