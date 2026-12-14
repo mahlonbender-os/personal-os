@@ -11,7 +11,7 @@ import { freshFetch } from '@/lib/freshFetch';
 import { easternToday, formatEasternMonthDay } from '@/lib/dates';
 import { money } from '@/lib/money';
 
-const CACHE_KEY = 'finance_overview_v12';
+const CACHE_KEY = 'finance_overview_v13';
 
 type Flow = { income: number; expenses: number; net: number; savingsRate: number | null };
 type Worth = { netWorth: number; totalAssets: number; totalLiabilities: number; mahlonNetWorth: number; asOf?: string };

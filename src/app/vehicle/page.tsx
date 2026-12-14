@@ -9,6 +9,7 @@ import { FormSection } from '@/components/form/FormSection';
 import { FormRow } from '@/components/form/FormRow';
 import { clearStorageKeys, freshFetch } from '@/lib/freshFetch';
 import { analyzeFuel } from '@/lib/fuelStats';
+import { formatEasternMonthDay } from '@/lib/dates';
 import FuelInsights from '@/components/vehicle/FuelInsights';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -89,7 +90,7 @@ export default function VehiclePage() {
 
   // ─── Data fetching ─────────────────────────────────────────────────────────
   async function fetchAll(fresh = false) {
-    if (fresh) clearStorageKeys(['vehicle-info', 'vehicle-fuel', 'vehicle-maint']);
+    if (fresh) clearStorageKeys(['vehicle-info', 'vehicle-fuel-v2', 'vehicle-fuel', 'vehicle-maint']);
     try {
       const [ri, rf, rm] = await Promise.all([
         freshFetch('/api/vehicle/info', { fresh }),
@@ -97,7 +98,11 @@ export default function VehiclePage() {
         freshFetch('/api/vehicle/maintenance', { fresh }),
       ]);
       if (ri.ok) { const d = await ri.json(); setVehicleInfo(d); localStorage.setItem('vehicle-info', JSON.stringify(d)); }
-      if (rf.ok) { const d = await rf.json(); setFuelEntries(d); localStorage.setItem('vehicle-fuel', JSON.stringify(d)); }
+      if (rf.ok) {
+        const d = await rf.json();
+        setFuelEntries(d);
+        try { localStorage.removeItem('vehicle-fuel'); localStorage.setItem('vehicle-fuel-v2', JSON.stringify(d)); } catch {}
+      }
       if (rm.ok) { const d = await rm.json(); setMaintEntries(d); localStorage.setItem('vehicle-maint', JSON.stringify(d)); }
     } catch {}
   }
@@ -105,7 +110,7 @@ export default function VehiclePage() {
   useEffect(() => {
     try {
       const i = localStorage.getItem('vehicle-info'); if (i) setVehicleInfo(JSON.parse(i));
-      const f = localStorage.getItem('vehicle-fuel'); if (f) setFuelEntries(JSON.parse(f));
+      const f = localStorage.getItem('vehicle-fuel-v2'); if (f) setFuelEntries(JSON.parse(f));
       const m = localStorage.getItem('vehicle-maint'); if (m) setMaintEntries(JSON.parse(m));
     } catch {}
     fetchAll(false).finally(() => setBooted(true));
@@ -125,43 +130,37 @@ export default function VehiclePage() {
     ? nextOilChangeMiles - currentMileage
     : null;
 
-  const fuelWithOdo = [...fuelEntries].filter(e => e.odometer && e.gallons).sort((a, b) => a.odometer - b.odometer);
-  let totalMiles = 0, totalGallons = 0;
-  for (let i = 1; i < fuelWithOdo.length; i++) {
-    const mi = fuelWithOdo[i].odometer - fuelWithOdo[i - 1].odometer;
-    if (mi > 0) { totalMiles += mi; totalGallons += fuelWithOdo[i].gallons; }
-  }
-  const lifetimeMPG = totalGallons > 0 ? totalMiles / totalGallons : null;
-
-  const fuelEntriesWithMPG = [...fuelEntries]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-    .map(e => {
-      const idx = fuelWithOdo.findIndex(x => x.id === e.id);
-      let mpg = null;
-      if (idx > 0) {
-        const mi = fuelWithOdo[idx].odometer - fuelWithOdo[idx - 1].odometer;
-        if (mi > 0 && fuelWithOdo[idx].gallons > 0) mpg = mi / fuelWithOdo[idx].gallons;
-      }
-      return { ...e, mpg };
-    });
-
-  const yr = String(new Date().getFullYear());
+  const fuelYear = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' }).slice(0, 4);
+  const yr = fuelYear;
+  const fuelStats = useMemo(() => analyzeFuel(fuelEntries, fuelYear), [fuelEntries, fuelYear]);
+  const lifetimeMPG = fuelStats.lifetimeMpg;
+  const costPerMile = fuelStats.yearCostPerMile;
+  const fuelEntriesWithMPG = useMemo(() => (
+    [...fuelEntries]
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+      .map((entry) => {
+        const info = fuelStats.byId.get(String(entry.id));
+        return {
+          ...entry,
+          mpg: info?.mpg ?? null,
+          milesSinceLast: info?.milesSinceLast ?? null,
+          costPerMile: info?.costPerMile ?? null,
+          isFull: info ? info.isFull : true,
+          suspect: info?.suspect ?? false,
+        };
+      })
+  ), [fuelEntries, fuelStats]);
   const yrFuel = fuelEntries.filter(e => e.date?.startsWith(yr));
   const yrMaint = maintEntries.filter(e => e.date?.startsWith(yr));
   const yrFuelSpend = yrFuel.reduce((s, e) => s + (e.total_cost || 0), 0);
   const yrMaintSpend = yrMaint.reduce((s, e) => s + (e.cost || 0), 0);
   const yrTotal = yrFuelSpend + yrMaintSpend;
 
-  const yrFuelWithOdo = yrFuel.filter(e => e.odometer).sort((a, b) => b.odometer - a.odometer);
-  let costPerMile = null;
-  if (yrFuelWithOdo.length >= 2 && yrTotal > 0) {
-    const miDriven = yrFuelWithOdo[0].odometer - yrFuelWithOdo[yrFuelWithOdo.length - 1].odometer;
-    if (miDriven > 0) costPerMile = yrTotal / miDriven;
-  }
-
   const hasSetup = !!(vehicleInfo?.make);
-  const fuelYear = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' }).slice(0, 4);
-  const fuelStats = useMemo(() => analyzeFuel(fuelEntries, fuelYear), [fuelEntries, fuelYear]);
+  const editFuelStats = useMemo(
+    () => (editFuelEntry ? analyzeFuel(fuelEntries.filter((entry) => entry.id !== editFuelEntry.id), fuelYear) : null),
+    [editFuelEntry, fuelEntries, fuelYear],
+  );
   const fuelByMonth = useMemo(() => {
     const groups = new Map<string, typeof fuelEntriesWithMPG>();
     fuelEntriesWithMPG.forEach((entry) => {
@@ -352,7 +351,7 @@ export default function VehiclePage() {
                 </div>
                 <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
                   <p className="text-muted text-xs uppercase tracking-wide mb-1.5 font-mono">Fuel Efficiency</p>
-                  {lifetimeMPG ? (
+                  {lifetimeMPG != null ? (
                     <>
                       <p className="text-white text-2xl font-mono font-bold">{lifetimeMPG.toFixed(1)}</p>
                       <p className="text-muted text-xs mt-0.5">Lifetime MPG</p>
@@ -361,7 +360,7 @@ export default function VehiclePage() {
                 </div>
                 <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
                   <p className="text-muted text-xs uppercase tracking-wide mb-1.5 font-mono">{yr} Cost Matrix</p>
-                  {costPerMile ? (
+                  {costPerMile != null ? (
                     <>
                       <p className="text-white text-2xl font-mono font-bold">${costPerMile.toFixed(2)}</p>
                       <p className="text-muted text-xs mt-0.5">per driving mile</p>
@@ -492,11 +491,15 @@ export default function VehiclePage() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <p className="text-white font-bold font-mono">{fmt(e.total_cost)}</p>
-                            {e.mpg && (
+                            {e.suspect ? (
+                              <span className="rounded-md bg-amber/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber">Check</span>
+                            ) : e.isFull === false ? (
+                              <span className="rounded-md bg-surface-3 px-1.5 py-0.5 text-[11px] text-muted">Partial fill</span>
+                            ) : e.mpg != null ? (
                               <span className="text-money text-xs font-mono bg-money/10 px-1.5 py-0.5 rounded-md font-bold">
-                                {e.mpg.toFixed(1)} MPG
+                                {Number(e.mpg).toFixed(1)} MPG
                               </span>
-                            )}
+                            ) : null}
                           </div>
                           <p className="text-muted text-xs mt-0.5 font-mono">
                             {fmtDate(e.date)}{e.odometer ? ` · ${e.odometer.toLocaleString()} mi` : ''}
@@ -515,6 +518,19 @@ export default function VehiclePage() {
 
                       {expanded && (
                         <div className="px-4 pb-4 pt-3 border-t border-hairline space-y-2 bg-black/20">
+                          <div className="grid grid-cols-2 gap-2 text-[11px] text-transfer font-mono">
+                            <div>
+                              <p className="text-muted uppercase tracking-wide">Miles since last</p>
+                              <p className="text-white text-sm mt-0.5 font-bold">{e.milesSinceLast != null ? `${Number(e.milesSinceLast).toLocaleString('en-US')} mi` : '—'}</p>
+                            </div>
+                            <div>
+                              <p className="text-muted uppercase tracking-wide">Cost per mile</p>
+                              <p className="text-white text-sm mt-0.5 font-bold">{e.costPerMile != null ? `$${Number(e.costPerMile).toFixed(2)}` : '—'}</p>
+                            </div>
+                          </div>
+                          {e.suspect ? (
+                            <p className="text-[11px] text-amber">Check odometer or a missing fill-up before {formatEasternMonthDay(String(e.date || ''))}</p>
+                          ) : null}
                           <div className="grid grid-cols-2 gap-2 text-xs text-transfer font-mono">
                             <div>
                               <p className="text-muted uppercase tracking-wide">Unit Pricing</p>
@@ -675,7 +691,13 @@ export default function VehiclePage() {
       )}
 
       {showAddFuel && (
-        <FuelLogForm title="Log Fuel Fill-Up" onClose={() => setShowAddFuel(false)} onSaved={fetchAll} />
+        <FuelLogForm
+          title="Log Fuel Fill-Up"
+          previousOdometer={fuelStats.lastFillOdometer}
+          sinceLastFull={fuelStats.sinceLastFull}
+          onClose={() => setShowAddFuel(false)}
+          onSaved={fetchAll}
+        />
       )}
 
       {/* Log Maintenance Modal */}
@@ -710,6 +732,9 @@ export default function VehiclePage() {
         <FuelLogForm
           title="Modify Fuel Log Entry"
           entryId={editFuelEntry.id}
+          filledToFull={editFuelEntry.isFull !== false}
+          previousOdometer={editFuelStats?.lastFillOdometer ?? null}
+          sinceLastFull={editFuelStats?.sinceLastFull ?? null}
           initial={{
             date: editFuelEntry.date || '',
             gallons: editFuelEntry.gallons != null ? String(editFuelEntry.gallons) : '',

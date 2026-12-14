@@ -20,7 +20,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ICON_STROKE } from '@/components/ui/icons';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { clearStoragePrefix, freshFetch } from '@/lib/freshFetch';
-import { analyzeFuel } from '@/lib/fuelStats';
+import { analyzeFuel, type SinceLastFull } from '@/lib/fuelStats';
 import { money, signedMoney } from '@/lib/money';
 
 const CC_CARDS = ['networth', 'health', 'cash', 'investments', 'fuel', 'calendar', 'tasks', 'weather'] as const;
@@ -137,6 +137,10 @@ export default function CommandCenterCards() {
   const [refreshCount, setRefreshCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [modal, setModal] = useState<string | null>(null);
+  const [fuelHint, setFuelHint] = useState<{ previousOdometer: number | null; sinceLastFull: SinceLastFull | null }>({
+    previousOdometer: null,
+    sinceLastFull: null,
+  });
   const [netWorth, setNetWorth] = useState<NetWorthCache | null>(null);
   const [nwReady, setNwReady] = useState(false);
   const [health, setHealth] = useState<HealthCache | null>(null);
@@ -311,10 +315,24 @@ export default function CommandCenterCards() {
   }, [refreshCount, onDone]);
 
   useEffect(() => {
+    if (modal !== 'fuel') return;
+    let active = true;
+    freshFetch('/api/vehicle/fuel')
+      .then((r) => r.json())
+      .then((rows) => {
+        if (!active) return;
+        const stats = analyzeFuel(Array.isArray(rows) ? rows : [], easternToday().slice(0, 4));
+        setFuelHint({ previousOdometer: stats.lastFillOdometer, sinceLastFull: stats.sinceLastFull });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [modal]);
+
+  useEffect(() => {
     let active = true;
     const fresh = refreshCount > 0;
     if (!fresh) {
-      const cached = readJson('cc_fuel_v1', isFuel);
+      const cached = readJson('cc_fuel_v2', isFuel);
       if (cached) {
         setFuel(cached);
         setFuelReady(true);
@@ -331,7 +349,7 @@ export default function CommandCenterCards() {
       const name = vehicle?.make ? `${vehicle.year || ''} ${vehicle.make}`.trim() : 'Vehicle';
       const next: FuelCache = { mpg: stats.lifetimeMpg, yearSpend: stats.yearSpend, name };
       setFuel(next);
-      try { localStorage.setItem('cc_fuel_v1', JSON.stringify(next)); } catch { /* ignore */ }
+      try { localStorage.setItem('cc_fuel_v2', JSON.stringify(next)); } catch { /* ignore */ }
     }).finally(() => {
       if (!active) return;
       setFuelReady(true);
@@ -438,7 +456,7 @@ export default function CommandCenterCards() {
   const handleRefresh = useCallback(() => {
     setSyncing(true);
     try {
-      ['cc_networth_v1', 'cc_health_v3', 'cc_finance_v4', 'cc_investments_v3', 'cc_fuel_v1', 'cc_health_v2', 'cc_finance_v3', 'cc_investments_v2', 'cc_vehicle_v1', 'cc_calendar_v1', 'cc_tasks_v1', 'cc_weather_v1', 'news_articles_v2'].forEach((key) => localStorage.removeItem(key));
+      ['cc_networth_v1', 'cc_health_v3', 'cc_finance_v4', 'cc_investments_v3', 'cc_fuel_v2', 'cc_fuel_v1', 'cc_health_v2', 'cc_finance_v3', 'cc_investments_v2', 'cc_vehicle_v1', 'cc_calendar_v1', 'cc_tasks_v1', 'cc_weather_v1', 'news_articles_v2'].forEach((key) => localStorage.removeItem(key));
       clearStoragePrefix('finance_');
     } catch { /* ignore */ }
     const epoch = epochRef.current + 1;
@@ -581,7 +599,14 @@ export default function CommandCenterCards() {
           </PullToRefresh>
         </div>
       </div>
-      {modal === 'fuel' ? <FuelLogForm title="Log Fuel" onClose={() => setModal(null)} /> : null}
+      {modal === 'fuel' ? (
+        <FuelLogForm
+          title="Log Fuel"
+          previousOdometer={fuelHint.previousOdometer}
+          sinceLastFull={fuelHint.sinceLastFull}
+          onClose={() => setModal(null)}
+        />
+      ) : null}
     </>
   );
 }

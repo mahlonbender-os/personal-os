@@ -1,19 +1,35 @@
 'use client';
 
+import { useMemo, useState } from 'react';
 import { Fuel } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
-import { Bars, Chart } from '@/components/ui/Chart';
+import { Bars, Chart, CHART_RANGES } from '@/components/ui/Chart';
 import { CountUp } from '@/components/ui/CountUp';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { money } from '@/lib/money';
-import { formatEasternMonthDay } from '@/lib/dates';
+import { addCalendarMonths, easternToday, formatEasternMonthDay } from '@/lib/dates';
 import type { analyzeFuel } from '@/lib/fuelStats';
 
 type Stats = ReturnType<typeof analyzeFuel>;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FUEL_RANGES = CHART_RANGES.filter((item) => item.id === '3M' || item.id === '1Y' || item.id === 'All');
 
 export default function FuelInsights({ stats }: { stats: Stats }) {
+  const [range, setRange] = useState('1Y');
+  const selectedRange = FUEL_RANGES.find((item) => item.id === range);
+  const months = selectedRange ? selectedRange.months : 12;
+  const filtered = useMemo(() => {
+    const cutoff = months == null ? null : addCalendarMonths(easternToday(), -months);
+    const keep = (date: string) => cutoff == null || date.slice(0, 10) >= cutoff;
+    return {
+      price: stats.pricePoints.filter((point) => keep(point.date)),
+      mpg: stats.mpgPoints.filter((point) => keep(point.date)),
+      rolling: stats.rolling.filter((point) => keep(point.date)),
+      cost: stats.costPerMilePoints.filter((point) => keep(point.date)),
+    };
+  }, [stats, months]);
+
   if (stats.rows.length === 0) {
     return (
       <Card>
@@ -35,13 +51,21 @@ export default function FuelInsights({ stats }: { stats: Stats }) {
           </div>
           <div>
             <p className="t-num-card text-white">{stats.costPerMile != null ? money(stats.costPerMile) : '—'}</p>
-            <p className="t-micro text-muted">Per mile</p>
+            <p className="t-micro text-muted">Cost per mile</p>
           </div>
           <div>
             <p className="t-num-card text-white">{money(stats.yearSpend)}</p>
             <p className="t-micro text-muted">This year</p>
           </div>
         </div>
+        {stats.last90Mpg != null ? (
+          <p className="t-micro mt-3 text-muted">Last 90 days {stats.last90Mpg.toFixed(1)} mpg</p>
+        ) : null}
+        {stats.suspectCount > 0 ? (
+          <p className="t-micro mt-1 text-muted">
+            {stats.suspectCount} interval{stats.suspectCount === 1 ? '' : 's'} skipped: a fill-up may be missing
+          </p>
+        ) : null}
         {(stats.best || stats.worst) ? (
           <div className="mt-3 flex flex-wrap gap-2">
             {stats.best ? (
@@ -58,21 +82,41 @@ export default function FuelInsights({ stats }: { stats: Stats }) {
         ) : null}
       </Card>
 
+      <div className="flex gap-1">
+        {FUEL_RANGES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setRange(item.id)}
+            className={`press rounded-full border px-2.5 py-1 t-micro font-semibold ${
+              range === item.id ? 'border-amber/40 bg-amber/15 text-amber' : 'border-hairline text-muted'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
       <Card className="p-4">
         <p className="t-label mb-2 text-muted">Price per gallon</p>
-        <Chart points={stats.pricePoints} formatValue={(value) => `$${value.toFixed(3)}`} ariaLabel="Price per gallon" height={120} />
+        <Chart points={filtered.price} formatValue={(value) => `$${value.toFixed(3)}`} ariaLabel="Price per gallon" height={120} />
       </Card>
 
       <Card className="p-4">
         <p className="t-label mb-2 text-muted">Miles per gallon</p>
         <Chart
-          points={stats.mpgPoints}
-          overlay={{ points: stats.rolling, color: 'var(--text-secondary)' }}
+          points={filtered.mpg}
+          overlay={{ points: filtered.rolling, color: 'var(--text-secondary)' }}
           formatValue={(value) => `${value.toFixed(1)} mpg`}
           ariaLabel="Miles per gallon"
           height={120}
         />
         <p className="t-micro mt-1 text-muted">Dashed line is a 5-tank rolling average.</p>
+      </Card>
+
+      <Card className="p-4">
+        <p className="t-label mb-2 text-muted">Cost per mile</p>
+        <Chart points={filtered.cost} formatValue={(value) => money(value)} ariaLabel="Cost per mile" height={120} />
       </Card>
 
       <Card className="p-4">

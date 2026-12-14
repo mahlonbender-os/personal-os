@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Search } from 'lucide-react';
+import { Repeat, Search } from 'lucide-react';
 import { ICON_STROKE } from '@/components/ui/icons';
 import PullToRefresh from '@/components/PullToRefresh';
 import Modal from '@/components/Modal';
@@ -13,9 +13,12 @@ import HELOCInterestShield from '@/components/finance/HELOCInterestShield';
 import { NetWorthTrend } from '@/components/finance/NetWorthTrend';
 import FinanceOverview from '@/components/finance/FinanceOverview';
 import { Card as UiCard } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { SignInAgainCard, savedStamp } from '@/components/finance/SignInAgainCard';
 import { clearStoragePrefix, freshFetch } from '@/lib/freshFetch';
 import { formatEasternMonthDay } from '@/lib/dates';
+import { readLastGood, readNewestLastGood, responseGate, writeLastGood, type GateCode } from '@/lib/lastGood';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -44,6 +47,10 @@ interface Bill {
   status: string;
   amount_type?: string;
   owner?: string;
+  notes?: string;
+  autopay?: boolean;
+  fund_from_heloc?: boolean;
+  statement_due?: string | null;
   auto_amount?: boolean;
   auto_updated?: string;
 }
@@ -111,6 +118,8 @@ interface Subscription {
   category: string;
   is_active: boolean;
   notes: string;
+  payment_account?: string;
+  autopay?: boolean;
 }
 
 interface SavingsGoal {
@@ -127,7 +136,7 @@ type Tab = 'overview' | 'budget' | 'transactions' | 'bills' | 'networth' | 'cred
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const CACHE_VERSION = 'v11';
+const CACHE_VERSION = 'v12';
 
 const CATEGORY_COLORS: Record<string, string> = {
   'Knox 🐾': '#f59e0b',
@@ -156,7 +165,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   Transfer: '#94a3b8',
 };
 
-const INCOME_CATEGORIES = ['Income'];
+const INCOME_CATEGORIES = ['Income', 'Bonus', 'Other Inc.'];
 
 const CATEGORIES_LIST = [
   'Income', 'Dining', 'Entertainment', 'Clothing', 'Personal Care', 'Hobbies & Tech',
@@ -236,7 +245,7 @@ function txColor(tx: { category?: string; amount?: number; type?: string }): str
   const category = tx.category || '';
   if (type.includes('transfer') || category === 'Transfer') return 'text-transfer';
   const amount = typeof tx.amount === 'number' ? tx.amount : 0;
-  if (amount > 0 || INCOME_CATEGORIES.includes(category)) return 'text-money';
+  if (type === 'income' || amount > 0 || INCOME_CATEGORIES.includes(category)) return 'text-money';
   if (amount < 0) return 'text-debt';
   return 'text-transfer';
 }
@@ -245,17 +254,81 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+function isBillRecord(bill: unknown): bill is Bill {
+  if (!bill || typeof bill !== 'object') return false;
+  const row = bill as Bill;
+  const amount = parseFloat(String(row.amount));
+  return typeof row.id === 'string' && typeof row.name === 'string' && Number.isFinite(amount) && typeof row.autopay === 'boolean';
+}
+
+function isBillsPayload(data: unknown): data is { bills: Bill[]; breeBills: Bill[] } {
+  if (!data || typeof data !== 'object') return false;
+  const row = data as { bills?: unknown; breeBills?: unknown };
+  return Array.isArray(row.bills) && row.bills.every(isBillRecord) && Array.isArray(row.breeBills) && row.breeBills.every(isBillRecord);
+}
+
+type BudgetPayload = {
+  month: string;
+  currentMonth: string;
+  availableMonths: string[];
+  items: BudgetItem[];
+  totalIncomeBudget: number;
+  totalIncomeActual: number;
+  totalExpenseBudget: number;
+  totalExpenseActual: number;
+  projectedCashFlow: number;
+  actualCashFlow: number;
+  savingsRate: number | null;
+  breeSpending: number;
+};
+
+function isBudgetPayload(data: unknown): data is BudgetPayload {
+  if (!data || typeof data !== 'object') return false;
+  const row = data as BudgetPayload;
+  if (typeof row.month !== 'string' || typeof row.currentMonth !== 'string' || !Array.isArray(row.availableMonths) || !Array.isArray(row.items)) return false;
+  if (!row.availableMonths.every((month) => typeof month === 'string')) return false;
+  if (!row.items.every((item) => item && typeof item.category === 'string' && typeof item.section === 'string' && isFiniteNumber(item.budget) && isFiniteNumber(item.actual))) return false;
+  const totals = [row.totalIncomeBudget, row.totalIncomeActual, row.totalExpenseBudget, row.totalExpenseActual, row.projectedCashFlow, row.actualCashFlow, row.breeSpending];
+  return totals.every(isFiniteNumber) && (row.savingsRate == null || isFiniteNumber(row.savingsRate));
+}
+
+function isSubsPayload(data: unknown): data is { subscriptions: Subscription[] } {
+  if (!data || typeof data !== 'object') return false;
+  const rows = (data as { subscriptions?: unknown }).subscriptions;
+  if (!Array.isArray(rows)) return false;
+  return rows.every((sub) => {
+    if (!sub || typeof sub !== 'object') return false;
+    const row = sub as Subscription;
+    return typeof row.id === 'string' && typeof row.name === 'string' && Number.isFinite(parseFloat(String(row.amount))) && typeof row.autopay === 'boolean';
+  });
+}
+
 function readBillsCache(): Bill[] | null {
   try {
     const raw = localStorage.getItem(`finance_bills_${CACHE_VERSION}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return null;
-    if (!parsed.every((bill) => bill && typeof bill.id === 'string' && typeof bill.name === 'string' && isFiniteNumber(Number(bill.amount)))) return null;
-    return parsed as Bill[];
+    if (!Array.isArray(parsed) || !parsed.every(isBillRecord)) return null;
+    return parsed;
   } catch {
     return null;
   }
+}
+
+function ordinal(day: number): string {
+  const n = Math.trunc(Math.abs(day));
+  const mod100 = n % 100;
+  const suffix = mod100 >= 11 && mod100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th';
+  return `${n}${suffix}`;
+}
+
+function billSubtitle(bill: Bill): string {
+  const account = bill.payment_account || bill.category || '';
+  if (!bill.due_date && bill.due_day) {
+    const due = `Due the ${ordinal(bill.due_day)}`;
+    return account ? `${due} · ${account}` : due;
+  }
+  return account;
 }
 
 function clearFinanceCache() {
@@ -337,47 +410,90 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
   const [availableMonths, setAvailableMonths] = useState<string[]>([]);
   const [historicalMonths, setHistoricalMonths] = useState<CashFlowMonth[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [gate, setGate] = useState<GateCode | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+
+  const applyBudget = useCallback((data: BudgetPayload) => {
+    setItems(data.items);
+    setTotalIncomeBudget(data.totalIncomeBudget);
+    setTotalIncomeActual(data.totalIncomeActual);
+    setTotalExpenseBudget(data.totalExpenseBudget);
+    setTotalExpenseActual(data.totalExpenseActual);
+    setProjectedCashFlow(data.projectedCashFlow);
+    setActualCashFlow(data.actualCashFlow);
+    setSavingsRate(data.savingsRate == null ? null : data.savingsRate);
+    setBreeSpending(data.breeSpending);
+    setSelectedMonth(data.month);
+    setCurrentMonth(data.currentMonth);
+    setAvailableMonths(data.availableMonths);
+    setReady(true);
+  }, []);
 
   const load = useCallback(async (month?: string, fresh = false, stillCurrent: () => boolean = () => true) => {
-    setLoading(true); setError(null);
+    setLoading(true);
+    const cacheKey = month ? `lastgood_budget_v1_${month}` : '';
+    if (!fresh) {
+      const warm = cacheKey ? readLastGood(cacheKey, isBudgetPayload) : readNewestLastGood('lastgood_budget_v1_', isBudgetPayload);
+      if (warm && stillCurrent()) applyBudget(warm.data);
+    }
     try {
       const url = month ? `/api/finance/budget?month=${month}` : '/api/finance/budget';
       const data = await freshFetch(url, { fresh }).then(r => r.json());
       if (!stillCurrent()) return;
-      if (data.error) throw new Error(data.error);
-      setItems(data.items || []);
-      setTotalIncomeBudget(data.totalIncomeBudget || 0);
-      setTotalIncomeActual(data.totalIncomeActual || 0);
-      setTotalExpenseBudget(data.totalExpenseBudget || 0);
-      setTotalExpenseActual(data.totalExpenseActual || 0);
-      setProjectedCashFlow(data.projectedCashFlow || 0);
-      setActualCashFlow(data.actualCashFlow || 0);
-      setSavingsRate(typeof data.savingsRate === 'number' ? data.savingsRate : null);
-      setBreeSpending(data.breeSpending || 0);
-      setSelectedMonth(data.month);
-      setCurrentMonth(data.currentMonth);
-      setAvailableMonths(data.availableMonths || []);
-      const cfData = await freshFetch('/api/finance/cash-flow', { fresh }).then(r => r.json());
-      if (!stillCurrent()) return;
-      if (cfData.months) {
-        const targetMonthIndex = cfData.months.findIndex((m: CashFlowMonth) => m.rawHeader === (month || data.month));
-        if (targetMonthIndex !== -1) {
-          const sliceStart = Math.max(0, targetMonthIndex - 5);
-          setHistoricalMonths(cfData.months.slice(sliceStart, targetMonthIndex + 1));
-        } else {
-          setHistoricalMonths(cfData.months.slice(-6));
+      const code = responseGate(data);
+      if (code || !isBudgetPayload(data)) {
+        const fallback = readLastGood(`lastgood_budget_v1_${month || ''}`, isBudgetPayload)
+          || readNewestLastGood('lastgood_budget_v1_', isBudgetPayload);
+        if (fallback) {
+          applyBudget(fallback.data);
+          setSavedAt(fallback.savedAt);
+        } else if (month) {
+          setReady(false);
         }
+        setGate(code ?? 'sheet_unavailable');
+        return;
       }
-    } catch (e: unknown) {
-      if (stillCurrent()) setError(e instanceof Error ? e.message : 'Failed to load');
+      applyBudget(data);
+      setGate(null);
+      setSavedAt(null);
+      writeLastGood(`lastgood_budget_v1_${data.month}`, data);
+      try {
+        const cfData = await freshFetch('/api/finance/cash-flow', { fresh }).then(r => r.json());
+        if (!stillCurrent()) return;
+        if (!responseGate(cfData) && Array.isArray(cfData.months)) {
+          const targetMonthIndex = cfData.months.findIndex((m: CashFlowMonth) => m.rawHeader === (month || data.month));
+          if (targetMonthIndex !== -1) {
+            const sliceStart = Math.max(0, targetMonthIndex - 5);
+            setHistoricalMonths(cfData.months.slice(sliceStart, targetMonthIndex + 1));
+          } else {
+            setHistoricalMonths(cfData.months.slice(-6));
+          }
+        }
+      } catch { /* The budget numbers are already on screen. */ }
+    } catch {
+      if (!stillCurrent()) return;
+      const fallback = readLastGood(`lastgood_budget_v1_${month || ''}`, isBudgetPayload)
+        || readNewestLastGood('lastgood_budget_v1_', isBudgetPayload);
+      if (fallback) {
+        applyBudget(fallback.data);
+        setSavedAt(fallback.savedAt);
+      }
+      setGate('sheet_unavailable');
     } finally { if (stillCurrent()) setLoading(false); }
-  }, []);
+  }, [applyBudget]);
 
   const reload = useCallback((fresh: boolean, stillCurrent?: () => boolean) => load(undefined, fresh, stillCurrent), [load]);
   useFinanceReload(onRefresh, onRefreshDone, reload);
 
-  if (loading && !selectedMonth) {
+  if (!ready) {
+    if (gate) {
+      return (
+        <div className="space-y-3">
+          <SignInAgainCard code={gate} />
+        </div>
+      );
+    }
     return (
       <div className="space-y-4">
         <Card className="p-4 animate-pulse space-y-3">
@@ -394,6 +510,7 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
 
   const incomeItems = items.filter(i => i.section === 'income');
   const essentialItems = items.filter(i => i.section === 'essentials');
+  const countedEssentials = essentialItems.filter(i => i.category !== 'Housing');
   const discretionaryItems = items.filter(i => i.section === 'discretionary');
 
   function CashFlowTrendChart() {
@@ -436,7 +553,11 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
       <div>
         <div className="flex items-baseline justify-between gap-3 mb-2 px-1">
           <p className="text-[12px] font-semibold text-muted uppercase tracking-widest shrink-0">{title}</p>
-          <p className="text-[12px] text-muted font-mono text-right truncate">{fmt(totalActual)} / {fmt(totalBudget)}</p>
+          {isIncome && totalBudget <= 0 ? (
+            <p className="text-[12px] font-mono text-right text-money">{fmt(totalActual)}</p>
+          ) : (
+            <p className="text-[12px] text-muted font-mono text-right truncate">{fmt(totalActual)} / {fmt(totalBudget)}</p>
+          )}
         </div>
         <Card className="overflow-hidden">
           {rows.map((item, idx) => (
@@ -446,29 +567,40 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
                   <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor(item.category) }} />
                   <p className="text-sm font-medium text-secondary truncate">{item.category}</p>
                 </div>
-                <p className="text-[12px] font-semibold text-secondary font-mono shrink-0 ml-2 text-right leading-tight">
+                <p className={`text-[12px] font-semibold font-mono shrink-0 ml-2 text-right leading-tight ${isIncome ? 'text-money' : 'text-secondary'}`}>
                   {fmt(item.actual)}
-                  <span className="block text-[11px] text-muted font-normal">of {fmt(item.budget)}</span>
+                  {(!isIncome || item.budget > 0) && (
+                    <span className="block text-[11px] text-muted font-normal">of {fmt(item.budget)}</span>
+                  )}
                 </p>
               </div>
-              <div className="h-[3px] bg-surface-3 rounded-full overflow-hidden">
-                <div className={`h-full rounded-full transition-all ${isIncome ? 'bg-money' : item.percent >= 100 ? 'bg-debt' : item.percent >= 80 ? 'bg-[#f59e0b]' : ''}`}
-                  style={{ width: `${Math.min(item.percent, 100)}%`, backgroundColor: (!isIncome && item.percent < 80) ? catColor(item.category) : undefined }} />
-              </div>
+              {!(isIncome && item.budget <= 0) && (
+                <div className="h-[3px] bg-surface-3 rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full transition-all ${isIncome ? 'bg-money' : item.percent >= 100 ? 'bg-debt' : item.percent >= 80 ? 'bg-[#f59e0b]' : ''}`}
+                    style={{ width: `${Math.min(item.percent, 100)}%`, backgroundColor: (!isIncome && item.percent < 80) ? catColor(item.category) : undefined }} />
+                </div>
+              )}
               {!isIncome && item.over > 0 && <p className="text-[11px] text-debt mt-0.5">{fmt(item.over)} over</p>}
+              {item.category === 'Housing' && (
+                <p className="text-[11px] text-muted mt-0.5">Mortgage, not counted in totals (same as your sheet)</p>
+              )}
             </div>
           ))}
-          <div className="px-4 py-2 bg-surface-3 border-t border-hairline">
-            <div className="h-[3px] bg-[#222] rounded-full overflow-hidden">
-              <div className={`h-full rounded-full ${isIncome ? 'bg-money' : pct >= 100 ? 'bg-debt' : pct >= 80 ? 'bg-[#f59e0b]' : 'bg-amber'}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+          {!(isIncome && totalBudget <= 0) && (
+            <div className="px-4 py-2 bg-surface-3 border-t border-hairline">
+              <div className="h-[3px] bg-[#222] rounded-full overflow-hidden">
+                <div className={`h-full rounded-full ${isIncome ? 'bg-money' : pct >= 100 ? 'bg-debt' : pct >= 80 ? 'bg-[#f59e0b]' : 'bg-amber'}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+              </div>
+              <div className="flex justify-between mt-1">
+                <p className="text-[11px] text-muted">{pct}% used</p>
+                {!isIncome && (
+                  <p className={`text-[11px] font-medium ${totalActual > totalBudget ? 'text-debt' : 'text-money'}`}>
+                    {totalActual > totalBudget ? `${fmt(totalActual - totalBudget)} over` : `${fmt(totalBudget - totalActual)} left`}
+                  </p>
+                )}
+              </div>
             </div>
-            <div className="flex justify-between mt-1">
-              <p className="text-[11px] text-muted">{pct}% used</p>
-              <p className={`text-[11px] font-medium ${isIncome ? totalActual >= totalBudget ? 'text-money' : 'text-muted' : totalActual > totalBudget ? 'text-debt' : 'text-money'}`}>
-                {isIncome ? totalActual >= totalBudget ? `${fmt(totalActual - totalBudget)} extra` : `${fmt(totalBudget - totalActual)} remaining` : totalActual > totalBudget ? `${fmt(totalActual - totalBudget)} over` : `${fmt(totalBudget - totalActual)} left`}
-              </p>
-            </div>
-          </div>
+          )}
         </Card>
       </div>
     );
@@ -476,6 +608,12 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
 
   return (
     <div className="space-y-4 animate-fadeIn">
+      {gate ? (
+        <div className="space-y-2">
+          <SignInAgainCard code={gate} />
+          {savedAt ? <p className="t-micro px-1 text-muted">{savedStamp(savedAt)}</p> : null}
+        </div>
+      ) : null}
       <Card className="p-4">
         <div className="flex items-center justify-between mb-3">
           <p className="text-[12px] font-semibold text-muted uppercase tracking-widest">
@@ -489,7 +627,7 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
           <div className="min-w-0">
             <p className="text-[11px] text-muted mb-0.5">Income</p>
             <p className="text-sm font-bold text-money font-mono leading-tight break-words">{fmt(totalIncomeActual)}</p>
-            <p className="text-[11px] text-muted font-mono break-words">of {fmt(totalIncomeBudget)}</p>
+            {totalIncomeBudget > 0 ? <p className="text-[11px] text-muted font-mono break-words">of {fmt(totalIncomeBudget)}</p> : null}
           </div>
           <div className="min-w-0">
             <p className="text-[11px] text-muted mb-0.5">Expenses</p>
@@ -513,13 +651,11 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
       </Card>
       {loading ? (
         <div className="flex justify-center py-8"><Spinner /></div>
-      ) : error ? (
-        <Card className="p-4 text-sm text-debt">{error} — pull down to refresh</Card>
       ) : (
         <>
           <CashFlowTrendChart />
           {incomeItems.length > 0 && <BudgetSection title="Income" rows={incomeItems} totalBudget={totalIncomeBudget} totalActual={totalIncomeActual} />}
-          {essentialItems.length > 0 && <BudgetSection title="Essentials" rows={essentialItems} totalBudget={essentialItems.reduce((s, i) => s + i.budget, 0)} totalActual={essentialItems.reduce((s, i) => s + i.actual, 0)} />}
+          {essentialItems.length > 0 && <BudgetSection title="Essentials" rows={essentialItems} totalBudget={countedEssentials.reduce((s, i) => s + i.budget, 0)} totalActual={countedEssentials.reduce((s, i) => s + i.actual, 0)} />}
           {discretionaryItems.length > 0 && <BudgetSection title="Discretionary" rows={discretionaryItems} totalBudget={discretionaryItems.reduce((s, i) => s + i.budget, 0)} totalActual={discretionaryItems.reduce((s, i) => s + i.actual, 0)} />}
         </>
       )}
@@ -647,45 +783,100 @@ function TransactionsTab({ onRefresh, onRefreshDone, searchQuery, selectedCatego
 
 // ─── Bills Tab ────────────────────────────────────────────────────────────────
 
-function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDone: (epoch: number) => void }) {
+function billKnownAmount(bill: Bill): number {
+  const amount = parseFloat(String(bill.amount ?? ''));
+  return Number.isFinite(amount) ? Math.abs(amount) : 0;
+}
+
+function isFixedBill(bill: Bill): boolean {
+  return String(bill.amount_type || '').toLowerCase().startsWith('fix');
+}
+
+function BillsTab({ onRefresh, onRefreshDone, onOpenBill }: { onRefresh: number; onRefreshDone: (epoch: number) => void; onOpenBill: (bill: Bill) => void }) {
   const [bills, setBills] = useState<Bill[]>([]);
   const [breeBills, setBreeBills] = useState<Bill[]>([]);
   const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [gate, setGate] = useState<GateCode | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+
+  const showBills = useCallback((payload: { bills: Bill[]; breeBills: Bill[] }) => {
+    setBills(payload.bills);
+    setBreeBills(payload.breeBills);
+    setReady(true);
+  }, []);
 
   const load = useCallback(async (fresh: boolean, stillCurrent: () => boolean = () => true) => {
     if (!fresh) {
       const cached = readBillsCache();
-      if (cached) { setBills(cached); setLoading(false); }
+      const last = readLastGood('lastgood_bills_v1', isBillsPayload);
+      if (last && stillCurrent()) showBills(last.data);
+      else if (cached && stillCurrent()) { setBills(cached); setReady(true); }
       else { try { localStorage.removeItem(`finance_bills_${CACHE_VERSION}`); } catch {} }
+      if ((cached || last) && stillCurrent()) setLoading(false);
     }
     try {
       const data = await freshFetch('/api/finance/bills', { fresh }).then(r => r.json());
       if (!stillCurrent()) return;
-      const next = Array.isArray(data.bills) ? data.bills : [];
-      setBills(next);
-      setBreeBills(Array.isArray(data.breeBills) ? data.breeBills : []);
-      if (next.every((bill: Bill) => bill && typeof bill.id === 'string' && typeof bill.name === 'string')) {
-        try { localStorage.setItem(`finance_bills_${CACHE_VERSION}`, JSON.stringify(next)); } catch {}
+      const code = responseGate(data);
+      if (code || !isBillsPayload(data)) {
+        const last = readLastGood('lastgood_bills_v1', isBillsPayload);
+        if (last) {
+          showBills(last.data);
+          setSavedAt(last.savedAt);
+        }
+        setGate(code ?? 'sheet_unavailable');
+        return;
       }
+      showBills(data);
+      setGate(null);
+      setSavedAt(null);
+      writeLastGood('lastgood_bills_v1', data);
+      if (data.bills.every(isBillRecord)) {
+        try { localStorage.setItem(`finance_bills_${CACHE_VERSION}`, JSON.stringify(data.bills)); } catch {}
+      }
+    } catch {
+      if (!stillCurrent()) return;
+      const last = readLastGood('lastgood_bills_v1', isBillsPayload);
+      if (last) {
+        showBills(last.data);
+        setSavedAt(last.savedAt);
+      }
+      setGate('sheet_unavailable');
     } finally { if (stillCurrent()) setLoading(false); }
-  }, []);
+  }, [showBills]);
 
   useFinanceReload(onRefresh, onRefreshDone, load);
 
-  const totalMonthly = bills.reduce((s, b) => s + Math.abs(b.amount || 0), 0);
-  const weekEnd = easternDay(7);
+  const fixedMonthly = bills.filter(isFixedBill).reduce((sum, bill) => sum + billKnownAmount(bill), 0);
+  const variableKnown = bills.filter((bill) => !isFixedBill(bill) && bill.auto_amount).reduce((sum, bill) => {
+    const amount = billKnownAmount(bill);
+    return amount > 0 ? sum + amount : sum;
+  }, 0);
   const dueSoon = bills.filter(b => dueWithinDays(b.due_date, 7));
-  const dueLater = bills.filter(b => b.due_date && b.due_date > weekEnd);
+  const dueLater = bills.filter(b => !dueWithinDays(b.due_date, 7));
 
   function BillRow({ bill, idx, total }: { bill: Bill; idx: number; total: number }) {
     return (
-      <div className={`flex items-center px-4 py-3 gap-3 min-w-0 ${idx !== total - 1 ? 'border-b border-hairline' : ''}`}>
+      <div
+        onClick={() => onOpenBill(bill)}
+        className={`flex cursor-pointer items-center px-4 py-3 gap-3 min-w-0 active:bg-surface-3 ${idx !== total - 1 ? 'border-b border-hairline' : ''}`}
+      >
         <div className="w-12 shrink-0 text-center">
           <span className="text-[11px] font-bold text-muted">{bill.due_date ? fmtDate(bill.due_date) : ''}</span>
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-secondary truncate">{bill.name}</p>
-          <p className="text-[11px] text-muted truncate">{bill.payment_account || bill.category}</p>
+          <p className="text-[11px] text-muted truncate">{billSubtitle(bill)}</p>
+          {(bill.autopay || bill.fund_from_heloc) ? (
+            <p className="mt-0.5 flex flex-wrap gap-x-2">
+              {bill.autopay ? <span className="text-[11px] text-money">Autopay</span> : null}
+              {bill.fund_from_heloc ? <span className="text-[11px] text-amber">Fund from HELOC first</span> : null}
+            </p>
+          ) : null}
+          {bill.statement_due ? (
+            <p className="text-[11px] text-muted">Statement due {formatEasternMonthDay(bill.statement_due)}</p>
+          ) : null}
         </div>
         <div className="text-right shrink-0 max-w-[46%]">
           <p className="text-sm font-semibold text-amber font-mono">{billAmountLabel(bill)}</p>
@@ -697,7 +888,8 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
     );
   }
 
-  if (loading && bills.length === 0) {
+  if (!ready) {
+    if (gate) return <SignInAgainCard code={gate} />;
     return (
       <div className="space-y-4">
         <Card className="p-4 animate-pulse space-y-2">
@@ -711,11 +903,25 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
 
   return (
     <div className="space-y-4 animate-fadeIn">
+      {gate ? (
+        <div className="space-y-2">
+          <SignInAgainCard code={gate} />
+          {savedAt ? <p className="t-micro px-1 text-muted">{savedStamp(savedAt)}</p> : null}
+        </div>
+      ) : null}
       {bills.length > 0 && (
         <Card className="p-4">
-          <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-1">Upcoming Bills Total</p>
-          <p className="text-2xl font-bold text-white font-mono tracking-tight break-words">{fmt(totalMonthly)}</p>
-          <p className="text-[11px] text-muted mt-0.5">{bills.length} unpaid bill{bills.length === 1 ? '' : 's'}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <p className="text-[12px] font-semibold uppercase tracking-widest text-muted">Fixed monthly</p>
+              <p className="mt-1 font-mono text-lg font-bold text-white">{fmt(fixedMonthly)}</p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[12px] font-semibold uppercase tracking-widest text-muted">Cards and variable</p>
+              <p className="mt-1 font-mono text-lg font-bold text-white">{fmt(variableKnown)}</p>
+              <p className="text-[11px] text-muted">latest known</p>
+            </div>
+          </div>
         </Card>
       )}
       {loading ? <div className="flex justify-center py-8"><Spinner /></div> : bills.length === 0 ? (
@@ -752,6 +958,29 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
         </div>
       )}
     </div>
+  );
+}
+
+function BillDetailModal({ bill, onClose }: { bill: Bill; onClose: () => void }) {
+  return (
+    <Modal title={bill.name} onClose={onClose}>
+      <div className="space-y-3">
+        <FormSection>
+          <FormRow label="Paid from">{bill.payment_account || '—'}</FormRow>
+          <FormRow label="Owner">{bill.owner || '—'}</FormRow>
+          <FormRow label="Due day">{bill.due_day ? String(bill.due_day) : '—'}</FormRow>
+          <FormRow label="Amount type">{bill.amount_type || '—'}</FormRow>
+          <FormRow label="Amount">{billAmountLabel(bill)}</FormRow>
+          <FormRow label="Autopay">{bill.autopay ? 'Yes' : 'No'}</FormRow>
+          <FormRow label="Fund from HELOC first">{bill.fund_from_heloc ? 'Yes' : 'No'}</FormRow>
+        </FormSection>
+        <FormSection title="Notes">
+          <div className="max-h-48 overflow-y-auto whitespace-pre-wrap px-4 py-3 text-sm text-secondary">
+            {bill.notes && bill.notes.trim() ? bill.notes : '—'}
+          </div>
+        </FormSection>
+      </div>
+    </Modal>
   );
 }
 
@@ -1367,100 +1596,120 @@ function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
 function SubscriptionsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDone?: (epoch: number) => void }) {
   const [subs, setSubs] = useState<Subscription[]>([]);
   const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [gate, setGate] = useState<GateCode | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
 
   const load = useCallback(async (fresh: boolean, stillCurrent: () => boolean = () => true) => {
-    setLoading(true);
+    if (!fresh) {
+      const warm = readLastGood('lastgood_subs_v1', isSubsPayload);
+      if (warm && stillCurrent()) {
+        setSubs(warm.data.subscriptions);
+        setReady(true);
+        setLoading(false);
+      }
+    } else {
+      setLoading(true);
+    }
     try {
       const data = await freshFetch('/api/finance/subscriptions', { fresh }).then(r => r.json());
       if (!stillCurrent()) return;
-      setSubs(data.subscriptions || []);
-    } catch (e) { console.error(e); }
-    finally { if (stillCurrent()) setLoading(false); }
+      const code = responseGate(data);
+      if (code || !isSubsPayload(data)) {
+        const last = readLastGood('lastgood_subs_v1', isSubsPayload);
+        if (last) {
+          setSubs(last.data.subscriptions);
+          setSavedAt(last.savedAt);
+          setReady(true);
+        }
+        setGate(code ?? 'sheet_unavailable');
+        return;
+      }
+      setSubs(data.subscriptions);
+      setReady(true);
+      setGate(null);
+      setSavedAt(null);
+      writeLastGood('lastgood_subs_v1', data);
+    } catch {
+      if (!stillCurrent()) return;
+      const last = readLastGood('lastgood_subs_v1', isSubsPayload);
+      if (last) {
+        setSubs(last.data.subscriptions);
+        setSavedAt(last.savedAt);
+        setReady(true);
+      }
+      setGate('sheet_unavailable');
+    } finally { if (stillCurrent()) setLoading(false); }
   }, []);
 
   useFinanceReload(onRefresh, onRefreshDone, load);
 
-  async function handleDelete() {
-    if (!deleteId) return;
-    setDeleting(true);
-    await fetch(`/api/finance/subscriptions?id=${deleteId}`, { method: 'DELETE' });
-    setDeleting(false); setDeleteId(null); setExpandedId(null);
-    load(true);
-  }
-
-  async function handleToggle(sub: Subscription) {
-    setTogglingId(sub.id);
-    await fetch(`/api/finance/subscriptions?id=${sub.id}`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ is_active: !sub.is_active }),
-    });
-    setTogglingId(null); load(true);
-  }
-
   const activeSubs = subs.filter(s => s.is_active);
-  const inactiveSubs = subs.filter(s => !s.is_active);
   const monthlyTotal = activeSubs.reduce((sum, s) => sum + monthlyEquiv(parseFloat(String(s.amount)), s.billing_cycle), 0);
   const annualTotal = monthlyTotal * 12;
 
-  function SubRow({ sub }: { sub: Subscription }) {
-    const monthly = monthlyEquiv(parseFloat(String(sub.amount)), sub.billing_cycle);
+  function subSubtitle(sub: Subscription): string {
+    const parts = [cycleLabel(sub.billing_cycle)];
+    if (sub.next_charge_date) parts.push(`next ${formatEasternMonthDay(sub.next_charge_date)}`);
+    if (sub.payment_account) parts.push(sub.payment_account);
+    return parts.join(' · ');
+  }
+
+  function SubRow({ sub, last }: { sub: Subscription; last: boolean }) {
     const isExpanded = expandedId === sub.id;
     return (
       <div>
-        <div className="flex items-center px-4 py-3 gap-3 cursor-pointer active:bg-surface-3 transition-colors border-b border-hairline"
-          onClick={() => setExpandedId(isExpanded ? null : sub.id)}>
+        <div
+          className={`flex cursor-pointer items-center gap-3 px-4 py-3 active:bg-surface-3 ${last && !isExpanded ? '' : 'border-b border-hairline'}`}
+          onClick={() => setExpandedId(isExpanded ? null : sub.id)}
+        >
           <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor(sub.category) }} />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-secondary truncate">{sub.name}</p>
-            <p className="text-[11px] text-muted">{cycleLabel(sub.billing_cycle)}{sub.next_charge_date ? ` · next ${fmtDate(sub.next_charge_date)}` : ''}</p>
+            <p className="text-[11px] text-muted truncate">{subSubtitle(sub)}</p>
+            {sub.autopay ? <p className="text-[11px] text-money">Autopay</p> : null}
           </div>
-          <div className="text-right flex-shrink-0">
-            <p className="text-sm font-semibold text-amber font-mono">{fmt(parseFloat(String(sub.amount)))}</p>
-            {sub.billing_cycle !== 'monthly' && <p className="text-[11px] text-muted font-mono">{fmt(monthly)}/mo</p>}
-          </div>
+          <p className="shrink-0 font-mono text-sm font-semibold text-amber">{fmt(parseFloat(String(sub.amount)))}</p>
         </div>
         {isExpanded && (
-          <div className="px-4 py-3 bg-surface flex items-center gap-3 border-b border-hairline">
-            {sub.notes ? <p className="flex-1 text-[11px] text-muted italic truncate">{sub.notes}</p> : <div className="flex-1" />}
-            <button onClick={() => handleToggle(sub)} disabled={togglingId === sub.id}
-              className="text-xs font-semibold text-amber active:opacity-70 px-3 py-2 rounded-lg bg-amber/10 disabled:opacity-40">
-              {togglingId === sub.id ? '…' : sub.is_active ? 'Deactivate' : 'Activate'}
-            </button>
-            <button onClick={() => setDeleteId(sub.id)} className="text-xs font-semibold text-debt active:opacity-70 px-3 py-2 rounded-lg bg-debt/10">Delete</button>
+          <div className={`bg-surface px-4 py-3 ${last ? '' : 'border-b border-hairline'}`}>
+            <p className="line-clamp-4 whitespace-pre-wrap text-[11px] text-muted">{sub.notes && sub.notes.trim() ? sub.notes : 'No note on this bill.'}</p>
           </div>
         )}
       </div>
     );
   }
 
-  if (loading) return <div className="flex justify-center py-12"><Spinner /></div>;
+  if (!ready) {
+    if (gate) return <SignInAgainCard code={gate} />;
+    return <div className="flex justify-center py-12"><Spinner /></div>;
+  }
 
   return (
-    <>
-      <div className="space-y-4 animate-fadeIn">
-        <Card className="p-4">
-          <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-3">Active Subscriptions</p>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div><p className="text-[12px] text-muted mb-0.5">Monthly</p><p className="text-base font-bold text-amber font-mono">{fmt(monthlyTotal)}</p></div>
-            <div><p className="text-[11px] text-muted mb-0.5">Annual</p><p className="text-base font-bold text-white font-mono">{fmt(annualTotal)}</p></div>
-            <div><p className="text-[11px] text-muted mb-0.5">Count</p><p className="text-base font-bold text-white">{activeSubs.length}</p></div>
-          </div>
+    <div className="space-y-4 animate-fadeIn">
+      {gate ? (
+        <div className="space-y-2">
+          <SignInAgainCard code={gate} />
+          {savedAt ? <p className="t-micro px-1 text-muted">{savedStamp(savedAt)}</p> : null}
+        </div>
+      ) : null}
+      <Card className="p-4">
+        <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-3">Active Subscriptions</p>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div><p className="text-[12px] text-muted mb-0.5">Monthly</p><p className="text-base font-bold text-amber font-mono">{fmt(monthlyTotal)}</p></div>
+          <div><p className="text-[11px] text-muted mb-0.5">Annual</p><p className="text-base font-bold text-white font-mono">{fmt(annualTotal)}</p></div>
+          <div><p className="text-[11px] text-muted mb-0.5">Count</p><p className="text-base font-bold text-white">{activeSubs.length}</p></div>
+        </div>
+      </Card>
+      {loading ? <div className="flex justify-center py-8"><Spinner /></div> : subs.length === 0 ? (
+        <Card><EmptyState icon={Repeat} sentence="No subscriptions in your Bills sheet." /></Card>
+      ) : (
+        <Card className="overflow-hidden">
+          {subs.map((sub, index) => <SubRow key={sub.id} sub={sub} last={index === subs.length - 1} />)}
         </Card>
-        {subs.length === 0 ? (
-          <div className="text-center py-12 text-muted text-sm">No subscriptions logged — tap Add Sub to start</div>
-        ) : (
-          <>
-            {activeSubs.length > 0 && <div><SectionLabel>Active</SectionLabel><Card className="overflow-hidden">{activeSubs.map(sub => <SubRow key={sub.id} sub={sub} />)}</Card></div>}
-            {inactiveSubs.length > 0 && <div><SectionLabel>Inactive</SectionLabel><Card className="overflow-hidden">{inactiveSubs.map(sub => <SubRow key={sub.id} sub={sub} />)}</Card></div>}
-          </>
-        )}
-      </div>
-      {deleteId && <DeleteSheet onCancel={() => setDeleteId(null)} onConfirm={handleDelete} deleting={deleting} message="This cannot be undone." />}
-    </>
+      )}
+    </div>
   );
 }
 
@@ -1479,6 +1728,8 @@ function FinancePageInner() {
   const [txCategory, setTxCategory] = useState('All');
   const [txCategories, setTxCategories] = useState<string[]>(['All']);
   const [subscriptionCount, setSubscriptionCount] = useState<number | null>(null);
+  const [subsFailed, setSubsFailed] = useState(false);
+  const [openBill, setOpenBill] = useState<Bill | null>(null);
 
   // ── Log Score modal ──────────────────────────────────────────────────────
   const [showAddScore, setShowAddScore] = useState(false);
@@ -1535,16 +1786,20 @@ function FinancePageInner() {
       .then((res) => res.json())
       .then((data) => {
         if (!active) return;
-        const rows = Array.isArray(data?.subscriptions) ? data.subscriptions : [];
-        setSubscriptionCount(rows.length);
+        if (responseGate(data) || !Array.isArray(data?.subscriptions)) {
+          setSubsFailed(true);
+          return;
+        }
+        setSubsFailed(false);
+        setSubscriptionCount(data.subscriptions.length);
       })
-      .catch(() => { if (active) setSubscriptionCount(0); });
+      .catch(() => { if (active) setSubsFailed(true); });
     return () => { active = false; };
   }, [refreshCount]);
 
   useEffect(() => {
-    if (subscriptionCount === 0 && activeTab === 'subscriptions') setActiveTab('overview');
-  }, [subscriptionCount, activeTab]);
+    if (!subsFailed && subscriptionCount === 0 && activeTab === 'subscriptions') setActiveTab('overview');
+  }, [subscriptionCount, activeTab, subsFailed]);
 
   if (status === 'loading') return <div className="min-h-screen flex items-center justify-center bg-black"><Spinner /></div>;
   if (!session) return <div className="min-h-screen flex items-center justify-center bg-black"><p className="text-muted">Please sign in</p></div>;
@@ -1557,7 +1812,7 @@ function FinancePageInner() {
     { id: 'networth', label: 'Net Worth' },
     { id: 'credit', label: 'Credit' },
     { id: 'heloc', label: 'HELOC' },
-    ...((subscriptionCount ?? 0) > 0 || (subscriptionCount === null && activeTab === 'subscriptions')
+    ...(subsFailed || subscriptionCount === null || subscriptionCount > 0
       ? [{ id: 'subscriptions' as Tab, label: 'Subscriptions' }]
       : []),
   ];
@@ -1620,7 +1875,7 @@ function FinancePageInner() {
                 onCategories={setTxCategories}
               />
             )}
-            {activeTab === 'bills' && <BillsTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
+            {activeTab === 'bills' && <BillsTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} onOpenBill={setOpenBill} />}
             {activeTab === 'networth' && <NetWorthTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
             {activeTab === 'credit' && <CreditTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} onLogScore={() => { setScoreForm(f => ({ ...f, date: today })); setShowAddScore(true); }} />}
             {activeTab === 'heloc' && <HelocTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
@@ -1628,6 +1883,8 @@ function FinancePageInner() {
           </PullToRefresh>
         </div>
       </div>
+
+      {openBill && <BillDetailModal bill={openBill} onClose={() => setOpenBill(null)} />}
 
       {showAddScore && (
         <Modal

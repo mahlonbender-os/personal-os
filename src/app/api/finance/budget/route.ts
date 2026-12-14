@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { MonthlyRow, activeMonths, easternYearMonth } from '@/lib/financeSheet';
+import { MonthlyRow, activeMonths, easternYearMonth, mahlonTransactions, monthTitle } from '@/lib/financeSheet';
 import { readWorkbook } from '@/lib/financeRead';
+import { financeGate } from '@/lib/financeGate';
 import { freshRequested, NO_STORE_HEADERS } from '@/lib/noStore';
 
 export const dynamic = 'force-dynamic';
@@ -38,45 +39,102 @@ export async function GET(request: Request) {
   }
 
   const book = await readWorkbook(session.accessToken, freshRequested(request));
-  if (!book) {
-    return NextResponse.json({ error: 'Finance sheet is unavailable' }, { status: 502 });
+  const blocked = financeGate(session, book);
+  if (blocked || !book) {
+    return blocked ?? NextResponse.json(
+      { error: 'Finance sheet is unavailable', code: 'sheet_unavailable' },
+      { status: 502, headers: NO_STORE_HEADERS },
+    );
   }
 
   const { searchParams } = new URL(request.url);
   const requested = searchParams.get('month');
   const currentMonth = easternYearMonth();
-  const months = activeMonths(book);
-  const availableMonths = months.map((row) => row.month);
-  const target = months.find((row) => row.month === requested)
-    || months.find((row) => row.month === currentMonth)
-    || months[months.length - 1];
+  const rowByMonth = new Map(book.monthly.map((row) => [row.month, row]));
+  const monthKeys = new Set(activeMonths(book).map((row) => row.month));
+  monthKeys.add(currentMonth);
+  const availableMonths = Array.from(monthKeys).sort((a, b) => b.localeCompare(a));
+  const targetKey = requested && monthKeys.has(requested) ? requested : currentMonth;
+  const target = rowByMonth.get(targetKey) ?? emptyMonth(targetKey, book.categoryBudgets);
 
-  const items: BudgetItem[] = target ? budgetItems(target, book.categoryBudgets) : [];
+  const housingActual = mahlonTransactions(book.transactions)
+    .filter((tx) => tx.category === 'Housing' && tx.amount < 0 && tx.month === target.month)
+    .reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+
+  let items = budgetItems(target, book.categoryBudgets).map((item) => (
+    item.category === 'Housing' ? withActual(item, housingActual) : item
+  ));
+  if (housingActual > 0 && !items.some((item) => item.category === 'Housing')) {
+    const budget = book.categoryBudgets.Housing ?? 0;
+    items = [...items, withActual({
+      category: 'Housing',
+      section: 'essentials',
+      budget,
+      actual: 0,
+      remaining: 0,
+      over: 0,
+      percent: 0,
+    }, housingActual)];
+  }
+
   const incomeItems = items.filter((item) => item.section === 'income');
-  const expenseItems = items.filter((item) => item.section !== 'income');
 
   return NextResponse.json({
-    month: target?.month || currentMonth,
+    month: target.month,
     currentMonth,
     availableMonths,
     items,
-    totalIncomeBudget: incomeItems.reduce((s, i) => s + i.budget, 0),
-    totalIncomeActual: target?.income || 0,
-    totalExpenseBudget: target?.totalBudget || expenseItems.reduce((s, i) => s + i.budget, 0),
-    totalExpenseActual: target?.spending || 0,
-    projectedCashFlow: (target?.income || 0) - (target?.totalBudget || 0),
-    actualCashFlow: target?.net || 0,
-    savingsRate: target?.savingsRate ?? null,
-    breeSpending: target?.breeSpending || 0,
-    interestFees: target?.interestFees || 0,
+    totalIncomeBudget: incomeItems.reduce((sum, item) => sum + item.budget, 0),
+    totalIncomeActual: target.income,
+    totalExpenseBudget: target.totalBudget,
+    totalExpenseActual: target.spending,
+    projectedCashFlow: target.income - target.totalBudget,
+    actualCashFlow: target.net,
+    savingsRate: target.savingsRate,
+    breeSpending: target.breeSpending,
+    interestFees: target.interestFees,
     extraIncomeCategories: [],
   }, { headers: NO_STORE_HEADERS });
 }
 
+function withActual(item: BudgetItem, actual: number): BudgetItem {
+  const budget = item.budget;
+  return {
+    ...item,
+    actual,
+    remaining: Math.max(0, budget - actual),
+    over: Math.max(0, actual - budget),
+    percent: budget > 0 ? Math.min(Math.round((actual / budget) * 100), 999) : (actual > 0 ? 100 : 0),
+  };
+}
+
+function emptyMonth(month: string, budgets: Record<string, number>): MonthlyRow {
+  let totalBudget = 0;
+  Object.entries(budgets).forEach(([name, value]) => {
+    if (name === 'Housing' || !Number.isFinite(value)) return;
+    totalBudget += value;
+  });
+  return {
+    month,
+    label: monthTitle(month),
+    income: 0,
+    spending: 0,
+    interestFees: 0,
+    net: 0,
+    savingsRate: null,
+    budgetedCatSpend: 0,
+    totalBudget,
+    budgetRemaining: totalBudget,
+    categories: {},
+    breeSpending: 0,
+    hasData: false,
+  };
+}
+
 function budgetItems(month: MonthlyRow, budgets: Record<string, number>): BudgetItem[] {
   const items: BudgetItem[] = Object.keys({ ...budgets, ...month.categories }).map((category) => {
-    const budget = budgets[category] || 0;
-    const actual = month.categories[category] || 0;
+    const budget = budgets[category] ?? 0;
+    const actual = month.categories[category] ?? 0;
     const section = ESSENTIALS.has(category) ? 'essentials' as const : 'discretionary' as const;
     return {
       category,
