@@ -390,7 +390,7 @@ export default function HomePage() {
           <div className="pb-24">
 
             {/* Header */}
-            <div className="px-4 pt-14 pb-4">
+            <div className="page-top px-4 pb-4">
               <h1
                 className="text-2xl font-bold text-white"
                 style={{ fontFamily: 'Syne, system-ui, sans-serif' }}

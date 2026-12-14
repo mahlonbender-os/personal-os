@@ -143,7 +143,7 @@ export default function TasksPage() {
 
           {/* Sticky Header Row */}
           <div className="sticky top-0 z-30 bg-black border-b border-hairline">
-            <div className="flex items-center gap-2 px-4 pt-14 pb-3">
+            <div className="flex items-center gap-2 page-top px-4 pb-3">
               <button
                 onClick={() => setShowListPicker(!showListPicker)}
                 className="flex items-center gap-1.5 flex-1 min-w-0 text-left outline-none"

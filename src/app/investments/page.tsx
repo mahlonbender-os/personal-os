@@ -303,7 +303,7 @@ export default function InvestmentsPage() {
   return (
     <div className="min-h-screen bg-black text-white pb-24">
       <div className="sticky top-0 z-30 bg-black border-b border-hairline">
-        <div className="flex items-center justify-between px-4 pt-14 pb-3">
+        <div className="flex items-center justify-between page-top px-4 pb-3">
           <div>
             <h1 className="text-xl font-bold text-white" style={{ fontFamily: 'Syne, sans-serif' }}>
               Investments

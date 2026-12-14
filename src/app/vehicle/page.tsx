@@ -312,7 +312,7 @@ export default function VehiclePage() {
 
           {/* Sticky Tab Header Row Wrapper */}
           <div className="sticky top-0 z-30 bg-black border-b border-hairline">
-            <div className="flex items-center justify-between px-4 pt-14 pb-3">
+            <div className="flex items-center justify-between page-top px-4 pb-3">
               <div>
                 <h1 className="t-title text-white">
                   {hasSetup ? `${vehicleInfo.year} ${vehicleInfo.make}` : 'Vehicle'}

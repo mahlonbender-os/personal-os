@@ -202,7 +202,7 @@ export default function HealthPage() {
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-black text-white select-none">
-      <div className="z-30 flex-shrink-0 border-b border-hairline bg-black px-4 pb-3 pt-14">
+      <div className="z-30 flex-shrink-0 border-b border-hairline bg-black page-top px-4 pb-3">
         <div className="mb-3">
           <h1 className="t-title text-white">Health</h1>
           {refreshing ? (

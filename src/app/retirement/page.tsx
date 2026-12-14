@@ -14,7 +14,7 @@ import {
   type RetirementPayload,
 } from '@/lib/retirement';
 
-const CACHE_KEY = 'retirement-401k-v1';
+const CACHE_KEY = 'retirement-401k-v2';
 
 function money(value: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
@@ -39,7 +39,7 @@ function readCache(): RetirementPayload | null {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { v?: number; data?: unknown };
-    if (parsed.v !== 1 || !isRetirementPayload(parsed.data)) return null;
+    if (parsed.v !== 2 || !isRetirementPayload(parsed.data)) return null;
     return parsed.data;
   } catch {
     return null;
@@ -48,10 +48,26 @@ function readCache(): RetirementPayload | null {
 
 function writeCache(data: RetirementPayload) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ v: 1, data }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ v: 2, data }));
   } catch {
     // Ignore a full cache.
   }
+}
+
+function ContributionsCard({ total }: { total: number | null }) {
+  return (
+    <div className="bg-surface-2 border border-hairline rounded-2xl p-4 text-center">
+      <div className="text-transfer text-xs font-semibold uppercase tracking-wider mb-1">Contributions</div>
+      {total == null ? (
+        <>
+          <div className="text-2xl font-mono font-bold text-muted">—</div>
+          <p className="text-[11px] text-muted mt-1">No contribution amounts are on file.</p>
+        </>
+      ) : (
+        <div className="text-2xl font-mono font-bold text-white">{money(total)}</div>
+      )}
+    </div>
+  );
 }
 
 function ChangeCell({ label, change }: { label: string; change: RetirementChange | null }) {
@@ -135,7 +151,7 @@ export default function RetirementPage() {
   return (
     <div className="min-h-screen bg-black text-white pb-24">
       <div className="sticky top-0 z-30 bg-black border-b border-hairline">
-        <div className="px-4 pt-14 pb-3">
+        <div className="page-top px-4 pb-3">
           <h1 className="text-xl font-bold text-white" style={{ fontFamily: 'Syne, sans-serif' }}>
             401(k)
           </h1>
@@ -169,8 +185,11 @@ export default function RetirementPage() {
               Couldn&apos;t load the 401(k).
             </div>
           ) : !latest ? (
-            <div className="bg-surface-2 border border-hairline rounded-2xl p-8 text-center">
-              <p className="text-sm text-transfer">Updates daily from Fidelity</p>
+            <div className="space-y-3">
+              <div className="bg-surface-2 border border-hairline rounded-2xl p-8 text-center">
+                <p className="text-sm text-transfer">Updates daily from Fidelity</p>
+              </div>
+              {data ? <ContributionsCard total={data.contributionsTotal} /> : null}
             </div>
           ) : (
             <>
@@ -179,6 +198,8 @@ export default function RetirementPage() {
                 <div className="text-3xl font-mono font-bold text-white">{money(latest.balance)}</div>
                 <div className="text-muted text-[11px] font-mono mt-1">as of {formatLongDate(latest.date)}</div>
               </div>
+
+              <ContributionsCard total={data?.contributionsTotal ?? null} />
 
               <div className="grid grid-cols-3 gap-2">
                 <ChangeCell label="1M" change={data?.changes['1M'] ?? null} />

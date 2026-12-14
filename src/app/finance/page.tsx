@@ -255,13 +255,13 @@ function cycleLabel(cycle: string): string {
 }
 
 function txColor(tx: { category?: string; amount?: number; type?: string }): string {
-  const type = (tx.type || '').toLowerCase();
+  const type = (tx.type || '').trim().toLowerCase();
   const category = tx.category || '';
   if (type.includes('transfer') || category === 'Transfer') return 'text-transfer';
-  const amount = typeof tx.amount === 'number' ? tx.amount : 0;
-  if (type === 'income' || amount > 0 || INCOME_CATEGORIES.includes(category)) return 'text-money';
-  if (amount < 0) return 'text-debt';
-  return 'text-transfer';
+  // The sheet keeps the sign: income is positive, spending is negative.
+  // A positive amount is not enough to call a row income, so expenses stay red either way.
+  if (type === 'income' || INCOME_CATEGORIES.includes(category)) return 'text-money';
+  return 'text-debt';
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -1887,7 +1887,7 @@ function FinancePageInner() {
     <div className="fixed inset-0 bg-black flex flex-col overflow-hidden select-none">
 
       <div className="flex-shrink-0 bg-black border-b border-hairline z-40">
-        <div className="pt-14 px-4 pb-3">
+        <div className="page-top px-4 pb-3">
           <h1 className="t-title text-white">Finance</h1>
           {syncing ? <p className="t-micro mt-1 text-amber">Refreshing…</p> : null}
           <div className="mt-3 flex gap-1 overflow-x-auto scrollbar-hide rounded-xl bg-surface-2 p-1">
