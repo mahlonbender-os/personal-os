@@ -115,3 +115,40 @@ export function easternDateFromHealthPoint(raw: unknown): string | null {
 
   return formatEasternDay(new Date(value));
 }
+
+/**
+ * Absolute instant for a Health Auto Export timestamp.
+ * Calendar dates stay on easternDateFromHealthPoint; this is only for timestamptz columns.
+ */
+export function healthTimestamp(raw: unknown): string | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const date = new Date(raw);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  }
+  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.toISOString();
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim();
+  if (!value) return null;
+
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(.*)$/.exec(value);
+  if (match) {
+    const timePart = match[2].length === 5 ? `${match[2]}:00` : match[2];
+    const offset = normalizeOffset(match[3].trim());
+    const date = new Date(`${match[1]}T${timePart}${offset ?? ''}`);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Clock time in America/New_York, such as "7:05 AM". */
+export function formatEasternTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('en-US', {
+    timeZone: 'America/New_York',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
