@@ -18,6 +18,8 @@ export type AutoBill = {
   due_date?: string | null;
   auto_amount?: boolean;
   auto_updated?: string;
+  /** A bill_amounts due date that differs from the sheet's Due Day. The sheet date stays on due_date. */
+  statement_due?: string;
 };
 
 type FreshAmount = {
@@ -84,12 +86,14 @@ function overlay<T extends AutoBill>(bill: T, row: BillAmountRow | undefined, to
   if (!String(bill.amount_type || '').toLowerCase().startsWith('var')) return bill;
   const fresh = freshAutoAmount(row, today);
   if (!fresh) return bill;
+  const sheetDue = bill.due_date || '';
+  const statementDue = fresh.due && fresh.due >= today && fresh.due !== sheetDue ? fresh.due : '';
   return {
     ...bill,
     amount: fresh.amount,
     auto_amount: true,
     auto_updated: fresh.asOf,
-    ...(fresh.due ? { due_date: fresh.due } : {}),
+    ...(statementDue ? { statement_due: statementDue } : {}),
   };
 }
 
@@ -100,12 +104,5 @@ function overlay<T extends AutoBill>(bill: T, row: BillAmountRow | undefined, to
 export function applyAutoAmounts<T extends AutoBill>(bills: T[], rows: BillAmountRow[] | null, today: string): T[] {
   if (rows == null) return bills;
   const byName = indexRows(rows);
-  let dueChanged = false;
-  const next = bills.map((bill) => {
-    const updated = overlay(bill, byName.get(bill.name), today);
-    if ((updated.due_date || '') !== (bill.due_date || '')) dueChanged = true;
-    return updated;
-  });
-  if (!dueChanged) return next;
-  return next.slice().sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'));
+  return bills.map((bill) => overlay(bill, byName.get(bill.name), today));
 }

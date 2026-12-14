@@ -4,9 +4,10 @@ import { useState } from 'react';
 import Modal from '@/components/Modal';
 import PlacesInput from '@/components/PlacesInput';
 import { FormError, FormSection } from '@/components/form/FormSection';
-import { FormRow } from '@/components/form/FormRow';
+import { FormRow, FormToggle } from '@/components/form/FormRow';
 import { easternToday } from '@/lib/dates';
 import { clearStorageKeys } from '@/lib/freshFetch';
+import type { SinceLastFull } from '@/lib/fuelStats';
 
 export type FuelDraft = {
   date: string;
@@ -45,20 +46,38 @@ function parseOptionalInt(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Switch off stores the partial in the notes. Switch on removes that marker so an edit can mark the tank full. */
+function notesForTank(notes: string, filledToFull: boolean): string | null {
+  const text = notes.trim();
+  if (!filledToFull) {
+    if (/not full|partial/i.test(text)) return text || null;
+    return text ? `${text} Not full` : 'Not full';
+  }
+  const cleaned = text.replace(/\bnot full\b/gi, ' ').replace(/\bpartial\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  return cleaned || null;
+}
+
 export default function FuelLogForm({
   title,
   entryId = null,
   initial,
+  filledToFull = true,
+  previousOdometer = null,
+  sinceLastFull = null,
   onClose,
   onSaved,
 }: {
   title: string;
   entryId?: string | null;
   initial?: Partial<FuelDraft>;
+  filledToFull?: boolean;
+  previousOdometer?: number | null;
+  sinceLastFull?: SinceLastFull | null;
   onClose: () => void;
   onSaved?: () => void | Promise<void>;
 }) {
   const [form, setForm] = useState<FuelDraft>({ ...blankFuel(), ...initial });
+  const [fullTank, setFullTank] = useState(filledToFull);
   const [autoCalc, setAutoCalc] = useState(!entryId);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -104,7 +123,7 @@ export default function FuelLogForm({
         total_cost: parseOptionalNumber(form.total_cost),
         odometer: parseOptionalInt(form.odometer),
         station: form.station.trim() || null,
-        notes: form.notes.trim() || null,
+        notes: notesForTank(form.notes, fullTank),
       };
       const url = entryId ? `/api/vehicle/fuel?id=${encodeURIComponent(entryId)}` : '/api/vehicle/fuel';
       const res = await fetch(url, {
@@ -116,7 +135,7 @@ export default function FuelLogForm({
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed');
       }
-      clearStorageKeys(['vehicle-fuel']);
+      clearStorageKeys(['vehicle-fuel-v2', 'vehicle-fuel', 'cc_fuel_v2', 'cc_fuel_v1']);
       await onSaved?.();
       onClose();
     } catch (err: unknown) {
@@ -125,6 +144,20 @@ export default function FuelLogForm({
       setSaving(false);
     }
   }
+
+  const typedOdo = parseInt(form.odometer, 10);
+  const odoLow = previousOdometer != null && Number.isFinite(typedOdo) && typedOdo < previousOdometer;
+  const preview = (() => {
+    if (!fullTank || !sinceLastFull) return '';
+    const gallons = parseFloat(form.gallons);
+    const total = parseFloat(form.total_cost);
+    if (!Number.isFinite(typedOdo) || !Number.isFinite(gallons) || !(gallons > 0)) return '';
+    const miles = typedOdo - sinceLastFull.odometer;
+    const allGallons = sinceLastFull.gallons + gallons;
+    if (!(miles > 0) || !(allGallons > 0)) return '';
+    const cost = sinceLastFull.cost + (Number.isFinite(total) ? total : 0);
+    return `≈ ${(miles / allGallons).toFixed(1)} mpg · $${(cost / miles).toFixed(2)} per mile`;
+  })();
 
   return (
     <Modal
@@ -139,6 +172,7 @@ export default function FuelLogForm({
       <div className="space-y-3">
         <FormSection>
           <FormRow label="Date" type="date" value={form.date} onChange={(value) => setField('date', value)} />
+          <FormToggle label="Filled to full" on={fullTank} onToggle={() => setFullTank((on) => !on)} />
           <FormRow
             label="Gallons"
             type="number"
@@ -191,6 +225,12 @@ export default function FuelLogForm({
             onChange={(value) => setField('odometer', value)}
             placeholder="Optional"
           />
+          {previousOdometer != null ? (
+            <p className="px-4 pb-1 text-[11px] text-muted">Last fill-up: {previousOdometer.toLocaleString('en-US')} mi</p>
+          ) : null}
+          {odoLow ? (
+            <p className="px-4 pb-2 text-[11px] text-debt">This is lower than the last fill-up.</p>
+          ) : null}
           <PlacesInput
             label="Station"
             value={form.station}
@@ -199,6 +239,7 @@ export default function FuelLogForm({
           />
           <FormRow label="Notes" value={form.notes} onChange={(value) => setField('notes', value)} placeholder="Optional" />
         </FormSection>
+        {preview ? <p className="px-1 font-mono text-[11px] text-secondary">{preview}</p> : null}
         <FormError>{error}</FormError>
       </div>
     </Modal>

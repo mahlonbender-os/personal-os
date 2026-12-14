@@ -6,12 +6,69 @@ import { createClient } from '@supabase/supabase-js';
 export const dynamic = 'force-dynamic';
 
 const USER_ID = 'b0572935-26c9-44b5-8645-229bf5b78743';
+const NO_STORE = { 'Cache-Control': 'no-store, max-age=0' };
 
 function getSupabase() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
+}
+
+type FuelWrite = {
+  date: string;
+  gallons: number | null;
+  price_per_gallon: number | null;
+  total_cost: number | null;
+  odometer: number | null;
+  station: string | null;
+  notes: string | null;
+};
+
+function bad(message: string) {
+  return NextResponse.json({ error: message }, { status: 400 });
+}
+
+function readNumber(value: unknown): number | null | undefined {
+  if (value == null || value === '') return null;
+  const n = parseFloat(String(value));
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function readInt(value: unknown): number | null | undefined {
+  if (value == null || value === '') return null;
+  const n = parseInt(String(value), 10);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function readText(value: unknown): string | null {
+  if (value == null) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+function parseFuelBody(body: unknown): FuelWrite | NextResponse {
+  if (!body || typeof body !== 'object') return bad('Invalid fuel entry');
+  const row = body as Record<string, unknown>;
+  const date = typeof row.date === 'string' ? row.date.slice(0, 10) : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad('Date is invalid');
+  const gallons = readNumber(row.gallons);
+  const price = readNumber(row.price_per_gallon);
+  const total = readNumber(row.total_cost);
+  const odometer = readInt(row.odometer);
+  if (gallons === undefined) return bad('Gallons are invalid');
+  if (price === undefined) return bad('Price per gallon is invalid');
+  if (total === undefined) return bad('Total is invalid');
+  if (odometer === undefined) return bad('Odometer is invalid');
+  return {
+    date,
+    gallons,
+    price_per_gallon: price,
+    total_cost: total,
+    odometer,
+    station: readText(row.station),
+    notes: readText(row.notes),
+  };
 }
 
 export async function GET() {
@@ -24,47 +81,61 @@ export async function GET() {
     .eq('user_id', USER_ID)
     .order('date', { ascending: false });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+  return NextResponse.json(data, { headers: NO_STORE });
 }
 
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const body = await request.json();
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return bad('Invalid fuel entry');
+  }
+  const parsed = parseFuelBody(body);
+  if (parsed instanceof NextResponse) return parsed;
+
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from('vehicle_fuel')
-    .insert({ ...body, user_id: USER_ID })
+    .insert({ ...parsed, user_id: USER_ID })
     .select()
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+  return NextResponse.json(data, { headers: NO_STORE });
 }
 
 export async function PUT(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get('id');
+  const id = new URL(request.url).searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
-  const body = await request.json();
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return bad('Invalid fuel entry');
+  }
+  const parsed = parseFuelBody(body);
+  if (parsed instanceof NextResponse) return parsed;
+
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from('vehicle_fuel')
-    .update(body)
+    .update(parsed)
     .eq('id', id)
     .eq('user_id', USER_ID)
     .select()
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+  return NextResponse.json(data, { headers: NO_STORE });
 }
 
 export async function DELETE(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get('id');
+  const id = new URL(request.url).searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
   const supabase = getSupabase();
   const { error } = await supabase
@@ -73,5 +144,5 @@ export async function DELETE(request: Request) {
     .eq('id', id)
     .eq('user_id', USER_ID);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+  return NextResponse.json({ success: true }, { headers: NO_STORE });
 }

@@ -157,7 +157,7 @@ export function upcomingBills(book: FinanceWorkbook, today = easternToday()) {
   return book.bills
     .filter((bill) => bill.active && (!bill.dueDate || bill.dueDate >= addDays(today, -1)))
     .map((bill) => billPayload(bill))
-    .sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'));
+    .sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999') || a.name.localeCompare(b.name));
 }
 
 function addDays(iso: string, days: number): string {

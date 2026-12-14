@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { activeMonths, easternYearMonth } from '@/lib/financeSheet';
 import { readWorkbook } from '@/lib/financeRead';
+import { financeGate } from '@/lib/financeGate';
 import { freshRequested, NO_STORE_HEADERS } from '@/lib/noStore';
 
 export const dynamic = 'force-dynamic';
@@ -16,8 +17,12 @@ export async function GET(request: Request) {
   }
 
   const book = await readWorkbook(session.accessToken, freshRequested(request));
-  if (!book) {
-    return NextResponse.json({ error: 'Finance sheet is unavailable' }, { status: 502 });
+  const blocked = financeGate(session, book);
+  if (blocked || !book) {
+    return blocked ?? NextResponse.json(
+      { error: 'Finance sheet is unavailable', code: 'sheet_unavailable' },
+      { status: 502, headers: NO_STORE_HEADERS },
+    );
   }
 
   const months = activeMonths(book).map((row) => ({

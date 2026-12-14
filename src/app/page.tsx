@@ -1,5 +1,7 @@
+import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { isAllowedEmail } from '@/lib/allowedEmails';
 import { createClient } from '@supabase/supabase-js';
 import SignInPage from '@/components/SignInPage';
 import CommandCenterCards from '@/components/command-center/CommandCenterCards';
@@ -9,6 +11,9 @@ export default async function CommandCenter() {
 
   if (!session?.user?.email) {
     return <SignInPage />;
+  }
+  if (!isAllowedEmail(session.user.email)) {
+    redirect('/auth/denied');
   }
 
   try {

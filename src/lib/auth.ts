@@ -1,6 +1,18 @@
 import { AuthOptions } from 'next-auth';
 import GoogleProvider from 'next-auth/providers/google';
 import { createClient } from '@supabase/supabase-js';
+import { isAllowedEmail } from '@/lib/allowedEmails';
+
+function profileEmail(profile: unknown): string | undefined {
+  if (!profile || typeof profile !== 'object' || !('email' in profile)) return undefined;
+  const email = (profile as { email?: unknown }).email;
+  return typeof email === 'string' ? email : undefined;
+}
+
+function emailVerified(profile: unknown): boolean {
+  if (!profile || typeof profile !== 'object' || !('email_verified' in profile)) return true;
+  return (profile as { email_verified?: unknown }).email_verified !== false;
+}
 
 function tokenStore() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -77,14 +89,28 @@ export const authOptions: AuthOptions = {
       },
     }),
   ],
+  pages: {
+    error: '/auth/denied',
+  },
   callbacks: {
-    async jwt({ token, account }) {
-      // First sign in — store tokens from Google
+    async signIn({ user, profile }) {
+      const email = user.email ?? profileEmail(profile);
+      if (isAllowedEmail(email) && emailVerified(profile)) return true;
+      return '/auth/denied';
+    },
+    async jwt({ token, account, user, profile }) {
+      const email = user?.email || profileEmail(profile) || (typeof token.email === 'string' ? token.email : undefined);
+      if (email) token.email = email;
+      if (!isAllowedEmail(typeof token.email === 'string' ? token.email : null)) {
+        return token;
+      }
+
+      // First sign in — store tokens from Google. A denied sign-in never reaches this.
       if (account) {
         token.accessToken = account.access_token;
         token.refreshToken = account.refresh_token;
         token.expiresAt = account.expires_at;
-        await persistRefreshToken(account.refresh_token);
+        await persistRefreshToken(account.refresh_token ?? undefined);
         return token;
       }
 
@@ -118,6 +144,10 @@ export const authOptions: AuthOptions = {
     },
 
     async session({ session, token }) {
+      if (session.user && typeof token.email === 'string') session.user.email = token.email;
+      if (!isAllowedEmail(session.user?.email)) {
+        return { ...session, accessToken: undefined, refreshToken: undefined, expiresAt: undefined };
+      }
       session.accessToken = token.accessToken as string;
       session.refreshToken = token.refreshToken as string;
       session.expiresAt = token.expiresAt as number;
