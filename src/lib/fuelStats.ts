@@ -9,7 +9,6 @@ export type FuelEntry = {
   price_per_gallon?: unknown;
   station?: string | null;
   notes?: string | null;
-  full_tank?: unknown;
 };
 
 export type Tank = {
@@ -40,9 +39,8 @@ export type SinceLastFull = {
   cost: number;
 };
 
-/** Boolean column wins. Until it exists, "not full" or "partial" in the notes means a partial fill. */
-export function isFullTank(entry: { full_tank?: unknown; notes?: string | null }): boolean {
-  if (typeof entry.full_tank === 'boolean') return entry.full_tank;
+/** A fill is partial when the notes say "not full" or "partial". Anything else is a full tank. */
+export function isFullTank(entry: { notes?: string | null }): boolean {
   if (/not full|partial/i.test(String(entry.notes || ''))) return false;
   return true;
 }

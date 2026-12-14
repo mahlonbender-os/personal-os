@@ -46,6 +46,17 @@ function parseOptionalInt(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Switch off stores the partial in the notes. Switch on removes that marker so an edit can mark the tank full. */
+function notesForTank(notes: string, filledToFull: boolean): string | null {
+  const text = notes.trim();
+  if (!filledToFull) {
+    if (/not full|partial/i.test(text)) return text || null;
+    return text ? `${text} Not full` : 'Not full';
+  }
+  const cleaned = text.replace(/\bnot full\b/gi, ' ').replace(/\bpartial\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  return cleaned || null;
+}
+
 export default function FuelLogForm({
   title,
   entryId = null,
@@ -112,8 +123,7 @@ export default function FuelLogForm({
         total_cost: parseOptionalNumber(form.total_cost),
         odometer: parseOptionalInt(form.odometer),
         station: form.station.trim() || null,
-        notes: form.notes.trim() || null,
-        full_tank: fullTank,
+        notes: notesForTank(form.notes, fullTank),
       };
       const url = entryId ? `/api/vehicle/fuel?id=${encodeURIComponent(entryId)}` : '/api/vehicle/fuel';
       const res = await fetch(url, {
