@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
+import { calendarDaysBetween, easternToday } from '@/lib/dates';
+import { loadCreditScores } from '@/lib/financeSheet';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -24,8 +26,23 @@ export async function GET() {
     .order('score_date', { ascending: false });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  const today = easternToday();
+  const sheetScores = session.accessToken ? await loadCreditScores(session.accessToken) : [];
+  const newest = sheetScores[0];
+  const age = newest ? calendarDaysBetween(newest.date, today) : null;
+  const headline = newest ? {
+    score: newest.score,
+    score_date: newest.date,
+    model: newest.model,
+    bureau: newest.bureau,
+    source: newest.source,
+    stale: age != null && age > 45,
+    origin: 'sheet' as const,
+  } : null;
+
   return NextResponse.json(
-    { scores: data || [] },
+    { scores: data || [], headline },
     { headers: { 'Cache-Control': 'no-store, max-age=0' } }
   );
 }

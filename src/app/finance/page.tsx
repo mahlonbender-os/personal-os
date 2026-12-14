@@ -17,7 +17,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { SignInAgainCard, savedStamp } from '@/components/finance/SignInAgainCard';
 import { clearStoragePrefix, freshFetch } from '@/lib/freshFetch';
-import { formatEasternMonthDay } from '@/lib/dates';
+import { formatEasternMonthDay, formatLongDate } from '@/lib/dates';
 import { readLastGood, readNewestLastGood, responseGate, writeLastGood, type GateCode } from '@/lib/lastGood';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -53,6 +53,9 @@ interface Bill {
   statement_due?: string | null;
   auto_amount?: boolean;
   auto_updated?: string;
+  current_balance?: number | null;
+  balance_as_of?: string | null;
+  card_balance?: boolean;
 }
 
 interface NetWorthAccount {
@@ -98,6 +101,16 @@ interface CreditScore {
   notes: string;
 }
 
+interface CreditHeadline {
+  score: number;
+  score_date: string;
+  bureau: string;
+  model: string;
+  source: string;
+  stale: boolean;
+  origin: 'sheet';
+}
+
 interface HelocTransaction {
   id: string;
   transaction_date: string;
@@ -136,7 +149,7 @@ type Tab = 'overview' | 'budget' | 'transactions' | 'bills' | 'networth' | 'cred
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const CACHE_VERSION = 'v12';
+const CACHE_VERSION = 'v13';
 
 const CATEGORY_COLORS: Record<string, string> = {
   'Knox 🐾': '#f59e0b',
@@ -194,9 +207,10 @@ function fmtDate(s: string) {
   return new Date(s + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-function billAmountLabel(bill: { amount?: number | null; amount_type?: string | null; auto_amount?: boolean }): string {
+function billAmountLabel(bill: { amount?: number | null; amount_type?: string | null; auto_amount?: boolean; card_balance?: boolean }): string {
   const type = String(bill.amount_type || '').toLowerCase();
   const amount = typeof bill.amount === 'number' ? bill.amount : Number(bill.amount);
+  if (bill.card_balance && Number.isFinite(amount)) return fmt(amount);
   if (bill.auto_amount && amount > 0) return fmt(amount);
   if (type.startsWith('var') || !amount) return type === 'payroll' ? 'Payroll' : 'Varies';
   return fmt(amount);
@@ -807,6 +821,7 @@ function BillsTab({ onRefresh, onRefreshDone, onOpenBill }: { onRefresh: number;
   }, []);
 
   const load = useCallback(async (fresh: boolean, stillCurrent: () => boolean = () => true) => {
+    try { localStorage.removeItem('finance_bills_v12'); } catch {}
     if (!fresh) {
       const cached = readBillsCache();
       const last = readLastGood('lastgood_bills_v1', isBillsPayload);
@@ -849,7 +864,9 @@ function BillsTab({ onRefresh, onRefreshDone, onOpenBill }: { onRefresh: number;
   useFinanceReload(onRefresh, onRefreshDone, load);
 
   const fixedMonthly = bills.filter(isFixedBill).reduce((sum, bill) => sum + billKnownAmount(bill), 0);
-  const variableKnown = bills.filter((bill) => !isFixedBill(bill) && bill.auto_amount).reduce((sum, bill) => {
+  const cardBills = bills.filter((bill) => bill.card_balance);
+  const cardsTotal = cardBills.reduce((sum, bill) => sum + billKnownAmount(bill), 0);
+  const variableKnown = bills.filter((bill) => !bill.card_balance && !isFixedBill(bill) && bill.auto_amount).reduce((sum, bill) => {
     const amount = billKnownAmount(bill);
     return amount > 0 ? sum + amount : sum;
   }, 0);
@@ -880,7 +897,9 @@ function BillsTab({ onRefresh, onRefreshDone, onOpenBill }: { onRefresh: number;
         </div>
         <div className="text-right shrink-0 max-w-[46%]">
           <p className="text-sm font-semibold text-amber font-mono">{billAmountLabel(bill)}</p>
-          {bill.auto_amount && bill.auto_updated ? (
+          {bill.card_balance && bill.balance_as_of ? (
+            <p className="text-[11px] text-muted mt-0.5 leading-tight">as of {bill.balance_as_of}</p>
+          ) : bill.auto_amount && bill.auto_updated ? (
             <p className="text-[11px] text-muted mt-0.5 leading-tight">auto · updated {formatEasternMonthDay(bill.auto_updated)}</p>
           ) : null}
         </div>
@@ -916,12 +935,25 @@ function BillsTab({ onRefresh, onRefreshDone, onOpenBill }: { onRefresh: number;
               <p className="text-[12px] font-semibold uppercase tracking-widest text-muted">Fixed monthly</p>
               <p className="mt-1 font-mono text-lg font-bold text-white">{fmt(fixedMonthly)}</p>
             </div>
-            <div className="min-w-0">
-              <p className="text-[12px] font-semibold uppercase tracking-widest text-muted">Cards and variable</p>
-              <p className="mt-1 font-mono text-lg font-bold text-white">{fmt(variableKnown)}</p>
-              <p className="text-[11px] text-muted">latest known</p>
-            </div>
+            {cardBills.length > 0 ? (
+              <div className="min-w-0">
+                <p className="text-[12px] font-semibold uppercase tracking-widest text-muted leading-tight">Cards (current balances)</p>
+                <p className="mt-1 font-mono text-lg font-bold text-white">{fmt(cardsTotal)}</p>
+              </div>
+            ) : (
+              <div className="min-w-0">
+                <p className="text-[12px] font-semibold uppercase tracking-widest text-muted">Cards and variable</p>
+                <p className="mt-1 font-mono text-lg font-bold text-white">{fmt(variableKnown)}</p>
+                <p className="text-[11px] text-muted">latest known</p>
+              </div>
+            )}
           </div>
+          {cardBills.length > 0 && variableKnown > 0 ? (
+            <div className="mt-3 border-t border-hairline pt-3">
+              <p className="text-[12px] font-semibold uppercase tracking-widest text-muted">Variable, latest known</p>
+              <p className="mt-1 font-mono text-lg font-bold text-white">{fmt(variableKnown)}</p>
+            </div>
+          ) : null}
         </Card>
       )}
       {loading ? <div className="flex justify-center py-8"><Spinner /></div> : bills.length === 0 ? (
@@ -971,6 +1003,7 @@ function BillDetailModal({ bill, onClose }: { bill: Bill; onClose: () => void })
           <FormRow label="Due day">{bill.due_day ? String(bill.due_day) : '—'}</FormRow>
           <FormRow label="Amount type">{bill.amount_type || '—'}</FormRow>
           <FormRow label="Amount">{billAmountLabel(bill)}</FormRow>
+          {bill.card_balance && bill.balance_as_of ? <FormRow label="As of">{bill.balance_as_of}</FormRow> : null}
           <FormRow label="Autopay">{bill.autopay ? 'Yes' : 'No'}</FormRow>
           <FormRow label="Fund from HELOC first">{bill.fund_from_heloc ? 'Yes' : 'No'}</FormRow>
         </FormSection>
@@ -1338,9 +1371,27 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
 
 // ─── Credit Tab ───────────────────────────────────────────────────────────────
 
+function readHeadline(value: unknown): CreditHeadline | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as CreditHeadline;
+  const score = parseInt(String(row.score), 10);
+  const date = String(row.score_date || '').slice(0, 10);
+  if (!Number.isFinite(score) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  return {
+    score,
+    score_date: date,
+    bureau: String(row.bureau || ''),
+    model: String(row.model || ''),
+    source: String(row.source || ''),
+    stale: row.stale === true,
+    origin: 'sheet',
+  };
+}
+
 function CreditTab({ onRefresh, onRefreshDone, onLogScore }: { onRefresh: number; onRefreshDone: (epoch: number) => void; onLogScore: () => void }) {
   const [scores, setScores] = useState<CreditScore[]>([]);
-  const [accounts, setAccounts] = useState<{ name: string; balance: number; limit: number }[]>([]);
+  const [headline, setHeadline] = useState<CreditHeadline | null>(null);
+  const [accounts, setAccounts] = useState<{ name: string; balance: number; limit: number; asOf?: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -1356,6 +1407,7 @@ function CreditTab({ onRefresh, onRefreshDone, onLogScore }: { onRefresh: number
       const [creditData, acctData] = await Promise.all([creditRes.json(), acctRes.json()]);
       if (!stillCurrent()) return;
       setScores(creditData.scores || []);
+      setHeadline(readHeadline(creditData.headline));
       setAccounts((acctData.accounts || []).filter((a: { limit: number }) => parseFloat(String(a.limit)) > 0));
     } catch (e) { console.error(e); }
     finally { if (stillCurrent()) setLoading(false); }
@@ -1387,25 +1439,38 @@ function CreditTab({ onRefresh, onRefreshDone, onLogScore }: { onRefresh: number
     return 'Poor';
   }
 
-  const latestScore = scores[0];
+  const loggedScore = scores[0];
+  const shownScore = headline?.score ?? loggedScore?.score;
   if (loading) return <div className="flex justify-center py-12"><Spinner /></div>;
 
   return (
     <>
       <div className="space-y-4 animate-fadeIn">
         <Card className="p-4 text-center">
-          {latestScore ? (
+          {shownScore != null ? (
             <>
               <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-2">Credit Score</p>
-              <p className="text-[56px] font-extrabold leading-none" style={{ color: scoreColor(latestScore.score), fontFamily: 'system-ui' }}>
-                {latestScore.score}
+              <p className="text-[56px] font-extrabold leading-none" style={{ color: scoreColor(shownScore), fontFamily: 'system-ui' }}>
+                {shownScore}
               </p>
-              <p className="text-sm font-semibold mt-1" style={{ color: scoreColor(latestScore.score) }}>{scoreLabel(latestScore.score)}</p>
-              <div className="flex flex-wrap justify-center gap-x-2 gap-y-1 mt-2 text-[11px] text-muted">
-                <span>{latestScore.bureau}</span><span>·</span>
-                <span>{fmtDate(latestScore.score_date)}</span>
-                {latestScore.source && <><span>·</span><span>{latestScore.source}</span></>}
-              </div>
+              <p className="text-sm font-semibold mt-1" style={{ color: scoreColor(shownScore) }}>{scoreLabel(shownScore)}</p>
+              {headline ? (
+                <div className="mt-2 space-y-1">
+                  <p className="text-[11px] text-muted">
+                    Last updated {formatLongDate(headline.score_date)}
+                    {headline.stale ? <span className="ml-2 font-semibold uppercase tracking-wide text-amber">stale</span> : null}
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    {[headline.bureau, headline.model, headline.source].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+              ) : loggedScore ? (
+                <div className="flex flex-wrap justify-center gap-x-2 gap-y-1 mt-2 text-[11px] text-muted">
+                  <span>{loggedScore.bureau}</span><span>·</span>
+                  <span>{fmtDate(loggedScore.score_date)}</span>
+                  {loggedScore.source && <><span>·</span><span>{loggedScore.source}</span></>}
+                </div>
+              ) : null}
             </>
           ) : (
             <div className="py-6">
@@ -1418,12 +1483,12 @@ function CreditTab({ onRefresh, onRefreshDone, onLogScore }: { onRefresh: number
           </button>
         </Card>
 
-        {latestScore && (
+        {shownScore != null && (
           <Card className="p-4">
             <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-3">Score Range</p>
             <div className="relative h-3 rounded-full overflow-hidden" style={{ background: 'linear-gradient(to right, #ef4444 0%, #f59e0b 25%, #f0a050 50%, #22c55e 80%)' }}>
               <div className="absolute top-0 w-3 h-3 rounded-full bg-white border-2 border-[#111] shadow-lg"
-                style={{ left: `calc(${Math.min(Math.max((latestScore.score - 300) / 550, 0), 1) * 100}% - 6px)` }} />
+                style={{ left: `calc(${Math.min(Math.max((shownScore - 300) / 550, 0), 1) * 100}% - 6px)` }} />
             </div>
             <div className="flex justify-between mt-1.5 text-[11px] text-muted">
               <span>300 Poor</span><span>580</span><span>670</span><span>740</span><span>850 Exc.</span>
@@ -1452,6 +1517,7 @@ function CreditTab({ onRefresh, onRefreshDone, onLogScore }: { onRefresh: number
                     <div className="flex justify-between gap-2 mt-1 text-[11px] text-muted min-w-0">
                       <span className="truncate">{fmt(bal)} used</span><span className="truncate text-right">{fmt(lim)} limit</span>
                     </div>
+                    {acct.asOf ? <p className="text-[11px] text-muted mt-0.5">as of {acct.asOf}</p> : null}
                   </div>
                 );
               })}

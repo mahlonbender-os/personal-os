@@ -10,7 +10,6 @@ import {
   ChevronRight,
   CloudSun,
   CreditCard,
-  Fuel,
   Heart,
   House,
   LineChart,
@@ -24,7 +23,6 @@ const GROUPS = [
     label: 'Personal',
     items: [
       { label: 'Vehicle', href: '/vehicle', icon: Car },
-      { label: 'Fuel log', href: '/vehicle?tab=fuel', icon: Fuel },
       { label: 'Home', href: '/home', icon: House },
       { label: 'Health', href: '/health', icon: Heart },
     ],

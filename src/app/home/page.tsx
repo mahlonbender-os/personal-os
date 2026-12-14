@@ -347,6 +347,15 @@ export default function HomePage() {
     return true;
   });
 
+  function maintenanceOverdue(item: Maintenance): boolean {
+    if (item.is_complete) return false;
+    const due = String(item.due_date || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return false;
+    return due < today();
+  }
+
+  const overdueCount = maintenance.filter(maintenanceOverdue).length;
+
   const totalProjectEstimated = projects.reduce(
     (s, p) => s + (parseFloat(String(p.estimated_cost)) || 0), 0
   );
@@ -449,7 +458,7 @@ export default function HomePage() {
                       : 'text-muted'
                   }`}
                 >
-                  {tab}
+                  {tab === 'Maintenance' && overdueCount > 0 ? `Maintenance (${overdueCount})` : tab}
                 </button>
               ))}
             </div>
@@ -654,6 +663,7 @@ export default function HomePage() {
                             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                               {item.category && <span className="text-amber text-xs">{item.category}</span>}
                               {item.due_date && !item.is_complete && <span className="text-muted text-xs">Due {fmtDate(item.due_date)}</span>}
+                              {maintenanceOverdue(item) && <span className="text-[11px] font-semibold text-amber">Overdue</span>}
                               {item.completed_date && item.is_complete && <span className="text-money text-xs">Done {fmtDate(item.completed_date)}</span>}
                               {item.contractor && <span className="text-muted text-xs">· {item.contractor}</span>}
                               {item.is_recurring && <span className="text-transfer text-xs">↻ {item.recurrence_months}mo</span>}

@@ -20,6 +20,8 @@ export type AutoBill = {
   auto_updated?: string;
   /** A bill_amounts due date that differs from the sheet's Due Day. The sheet date stays on due_date. */
   statement_due?: string;
+  /** Set when a credit-card balance already replaced "Varies". The overlay must leave it alone. */
+  card_balance?: boolean;
 };
 
 type FreshAmount = {
@@ -83,6 +85,7 @@ function indexRows(rows: BillAmountRow[]): Map<string, BillAmountRow> {
 
 function overlay<T extends AutoBill>(bill: T, row: BillAmountRow | undefined, today: string): T {
   if (!row) return bill;
+  if (bill.card_balance) return bill;
   if (!String(bill.amount_type || '').toLowerCase().startsWith('var')) return bill;
   const fresh = freshAutoAmount(row, today);
   if (!fresh) return bill;

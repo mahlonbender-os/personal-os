@@ -50,10 +50,10 @@ import {
 import { parseHealthNumber } from '@/lib/healthTrends';
 
 const SUMMARY_KEY = 'health-summary-v1';
-const HIGHLIGHTS_KEY = 'health-highlights-v1';
+const HIGHLIGHTS_KEY = 'health-highlights-v2';
 const WORKOUTS_KEY = 'health-workouts-v1';
 const METRICS_KEY = 'health-metrics-v1';
-const RETIRED_KEYS = ['health-module-latest', 'health-module-latest-v2', 'health-module-history', 'health-trends-v1'];
+const RETIRED_KEYS = ['health-module-latest', 'health-module-latest-v2', 'health-module-history', 'health-trends-v1', 'health-highlights-v1'];
 
 const TABS = [
   { id: 'summary', label: 'Summary' },
@@ -277,22 +277,33 @@ export default function HealthPage() {
               {highlights.length > 0 ? (
                 <section className="space-y-3">
                   <p className="t-label px-1 text-muted">Highlights</p>
-                  {highlights.map((card) => {
-                    const recent = parseHealthNumber(card.recent);
-                    return (
-                      <Card key={card.key} className="p-4">
-                        <p className="t-body-sm text-white">{card.sentence}</p>
-                        <p className="t-caption mt-1 text-secondary">
-                          {recent == null ? '—' : formatHealthValue(recent, card)}
-                          {card.unit ? ` ${card.unit}` : ''}
-                          <span className="text-muted"> · 7-day average</span>
-                        </p>
-                        <div className="mt-2">
-                          <Sparkline points={card.points} color={card.color} />
-                        </div>
-                      </Card>
-                    );
-                  })}
+                  {highlights.map((card) => (
+                    <Card key={card.key} className="p-4">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="t-body-sm text-white">{card.label}</p>
+                        {card.unit ? <p className="text-[11px] text-muted">{card.unit}</p> : null}
+                      </div>
+                      <div className="mt-2 grid grid-cols-3 gap-2">
+                        {card.averages.map((avg) => {
+                          if (avg.samples <= 0) return null;
+                          const shown = avg.samples >= 3 ? parseHealthNumber(avg.value) : null;
+                          return (
+                            <div key={avg.window} className="min-w-0">
+                              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{avg.window}</p>
+                              <p className="mt-0.5 font-mono text-sm text-white">
+                                {avg.samples < 3 || shown == null
+                                  ? <span className="font-sans text-[11px] text-muted">thin data</span>
+                                  : formatHealthValue(shown, card)}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="mt-2">
+                        <Sparkline points={card.points} color={card.color} />
+                      </div>
+                    </Card>
+                  ))}
                 </section>
               ) : null}
 
