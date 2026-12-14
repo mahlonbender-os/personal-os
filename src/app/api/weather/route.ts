@@ -93,17 +93,17 @@ function moonPhaseIcon(phase: number): string {
 }
 
 function aqiCategory(aqi: number): { label: string; color: string; advice: string } {
-  if (aqi <= 50) return { label: 'Good', color: '#22c55e', advice: 'Air quality is satisfactory for everyone.' };
+  if (aqi <= 50) return { label: 'Good', color: 'var(--green)', advice: 'Air quality is satisfactory for everyone.' };
   if (aqi <= 100) return { label: 'Moderate', color: '#eab308', advice: 'Acceptable air quality. Unusually sensitive people should consider limiting prolonged outdoor exertion.' };
   if (aqi <= 150) return { label: 'Unhealthy for Sensitive Groups', color: '#f59e0b', advice: 'People with heart or lung disease, older adults, and children should reduce prolonged outdoor exertion.' };
-  if (aqi <= 200) return { label: 'Unhealthy', color: '#ef4444', advice: 'Everyone may begin to experience health effects; sensitive groups may experience more serious effects.' };
+  if (aqi <= 200) return { label: 'Unhealthy', color: 'var(--red)', advice: 'Everyone may begin to experience health effects; sensitive groups may experience more serious effects.' };
   if (aqi <= 300) return { label: 'Very Unhealthy', color: '#a855f7', advice: 'Health alert — everyone may experience more serious health effects.' };
   return { label: 'Hazardous', color: '#7f1d1d', advice: 'Health warning of emergency conditions. The entire population is likely affected.' };
 }
 
 function heatColdRisk(feelsLikeF: number): { label: string; color: string } | null {
   if (feelsLikeF >= 125) return { label: 'Extreme Danger — Heat Stroke Likely', color: '#7f1d1d' };
-  if (feelsLikeF >= 103) return { label: 'Danger — Heat Exhaustion Likely', color: '#ef4444' };
+  if (feelsLikeF >= 103) return { label: 'Danger — Heat Exhaustion Likely', color: 'var(--red)' };
   if (feelsLikeF >= 90) return { label: 'Extreme Caution — Heat Cramps Possible', color: '#f59e0b' };
   if (feelsLikeF >= 80) return { label: 'Caution — Fatigue Possible with Exertion', color: '#eab308' };
   if (feelsLikeF <= 0) return { label: 'Danger — Frostbite Risk in Minutes', color: '#7f1d1d' };

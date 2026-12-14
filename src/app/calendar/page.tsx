@@ -228,7 +228,7 @@ export default function CalendarPage() {
   if (status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-black">
-        <div className="text-[#555] text-sm font-mono">Loading data routes...</div>
+        <div className="text-muted text-sm font-mono">Loading data routes...</div>
       </div>
     );
   }
@@ -239,11 +239,11 @@ export default function CalendarPage() {
         <div className="pb-24 min-h-screen bg-black text-white">
           
           {/* Aligned Top Lock Header */}
-          <div className="sticky top-0 z-30 bg-black border-b border-[#1a1a1a]">
+          <div className="sticky top-0 z-30 bg-black border-b border-hairline">
             <div className="flex items-center justify-between px-4 pt-14 pb-3">
               <div>
                 <h1 className="text-xl font-bold text-white" style={{ fontFamily: 'Syne, system-ui, sans-serif' }}>Calendar</h1>
-                <p className="text-[10px] text-[#555] mt-0.5">{events.length} Operational Events Active</p>
+                <p className="text-[11px] text-muted mt-0.5">{events.length} Operational Events Active</p>
               </div>
               
               {/* Premium inline header action link trigger */}
@@ -256,19 +256,19 @@ export default function CalendarPage() {
                   }));
                   setShowAddModal(true);
                 }}
-                className="text-sm font-semibold text-[#f0a050] active:opacity-70 transition-opacity px-2 py-1"
+                className="text-sm font-semibold text-amber active:opacity-70 transition-opacity px-2 py-1"
               >
                 Add Event
               </button>
             </div>
             
             {/* Range chips section */}
-            <div className="flex gap-2 px-4 pb-3 border-t border-[#1a1a1a] pt-2.5">
+            <div className="flex gap-2 px-4 pb-3 border-t border-hairline pt-2.5">
               {[7, 14, 30].map((d) => (
                 <button
                   key={d}
                   onClick={() => setSelectedDays(d)}
-                  className={"px-3 py-1.5 rounded-full text-xs font-medium font-mono uppercase tracking-wider transition-colors " + (selectedDays === d ? "bg-[#f0a050] text-black font-bold" : "bg-[#111] text-[#555] border border-[#1a1a1a]")}
+                  className={"px-3 py-1.5 rounded-full text-xs font-medium font-mono uppercase tracking-wider transition-colors " + (selectedDays === d ? "bg-amber text-black font-bold" : "bg-surface-2 text-muted border border-hairline")}
                 >
                   {d} days
                 </button>
@@ -281,20 +281,20 @@ export default function CalendarPage() {
             {loading ? (
               <div className="flex flex-col gap-3">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-16 bg-[#111] border border-[#1a1a1a] rounded-xl animate-pulse" />
+                  <div key={i} className="h-16 bg-surface-2 border border-hairline rounded-xl animate-pulse" />
                 ))}
               </div>
             ) : error ? (
-              <div className="text-center py-12 bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-                <p className="text-[#ef4444] text-sm mb-2 font-mono">Error syncing cloud calendar</p>
-                <p className="text-[#555] text-xs mb-4 font-mono">{error}</p>
-                <button onClick={fetchEvents} className="text-[#f0a050] text-sm underline font-mono uppercase">Retry Handshake</button>
+              <div className="text-center py-12 bg-surface-2 border border-hairline rounded-2xl p-4">
+                <p className="text-debt text-sm mb-2 font-mono">Error syncing cloud calendar</p>
+                <p className="text-muted text-xs mb-4 font-mono">{error}</p>
+                <button onClick={fetchEvents} className="text-amber text-sm underline font-mono uppercase">Retry Handshake</button>
               </div>
             ) : events.length === 0 ? (
-              <div className="text-center py-16 bg-[#111] border border-[#1a1a1a] rounded-2xl">
+              <div className="text-center py-16 bg-surface-2 border border-hairline rounded-2xl">
                 <div className="text-4xl mb-3">📅</div>
                 <p className="text-white font-medium">No upcoming events found</p>
-                <p className="text-[#555] text-sm mt-1 font-mono">Your next {selectedDays} days are clear</p>
+                <p className="text-muted text-sm mt-1 font-mono">Your next {selectedDays} days are clear</p>
               </div>
             ) : (
               <div className="flex flex-col gap-5">
@@ -304,11 +304,11 @@ export default function CalendarPage() {
                   return (
                     <div key={dateKey} className="space-y-2">
                       <div className="flex items-center gap-3">
-                        <div className={"w-10 h-10 rounded-full flex flex-col items-center justify-center shrink-0 font-mono " + (sameDay(dateObj, today) ? "bg-[#f0a050] text-black font-bold" : "bg-[#111] border border-[#1a1a1a] text-[#ccc]")}>
-                          <span className="text-[9px] leading-none uppercase">{dateObj.toLocaleDateString("en-US", { weekday: "short" })}</span>
+                        <div className={"w-10 h-10 rounded-full flex flex-col items-center justify-center shrink-0 font-mono " + (sameDay(dateObj, today) ? "bg-amber text-black font-bold" : "bg-surface-2 border border-hairline text-secondary")}>
+                          <span className="text-[12px] leading-none uppercase">{dateObj.toLocaleDateString("en-US", { weekday: "short" })}</span>
                           <span className="text-base leading-tight font-bold">{dateObj.getDate()}</span>
                         </div>
-                        <span className="text-sm font-semibold text-[#ccc]">{formatDateHeader(dayEvents[0].start)}</span>
+                        <span className="text-sm font-semibold text-secondary">{formatDateHeader(dayEvents[0].start)}</span>
                       </div>
                       
                       {/* Premium Accordion Rows Stack */}
@@ -318,7 +318,7 @@ export default function CalendarPage() {
                           return (
                             <div 
                               key={ev.id} 
-                              className="w-full bg-[#111] border border-[#1a1a1a] rounded-xl overflow-hidden transition-all"
+                              className="w-full bg-surface-2 border border-hairline rounded-xl overflow-hidden transition-all"
                             >
                               {/* Tappable Expand Element Container */}
                               <div
@@ -327,13 +327,13 @@ export default function CalendarPage() {
                                   expanded ? next.delete(ev.id) : next.add(ev.id);
                                   setExpandedEvents(next);
                                 }}
-                                className="p-3.5 flex items-center justify-between cursor-pointer active:bg-[#161616]"
+                                className="p-3.5 flex items-center justify-between cursor-pointer active:bg-surface-3"
                               >
                                 <div className="flex items-start gap-3 flex-1 min-w-0 pr-2">
-                                  <div className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0" style={{ backgroundColor: ev.calendarColor || "#f0a050" }} />
+                                  <div className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0" style={{ backgroundColor: ev.calendarColor || "var(--amber)" }} />
                                   <div className="flex-1 min-w-0">
                                     <p className="text-sm font-medium text-white truncate">{ev.title}</p>
-                                    <p className="text-xs text-[#555] font-mono mt-0.5">
+                                    <p className="text-xs text-muted font-mono mt-0.5">
                                       {formatTime(ev.start, ev.allDay)}
                                       {!ev.allDay && ev.end ? " - " + formatTime(ev.end, false) : ""}
                                     </p>
@@ -348,11 +348,11 @@ export default function CalendarPage() {
 
                               {/* Accordion Content Panel Box */}
                               {expanded && (
-                                <div className="px-4 pb-4 pt-3 border-t border-[#1a1a1a] bg-black/20 space-y-3">
-                                  <div className="text-xs font-mono text-[#555] space-y-1.5">
+                                <div className="px-4 pb-4 pt-3 border-t border-hairline bg-black/20 space-y-3">
+                                  <div className="text-xs font-mono text-muted space-y-1.5">
                                     <div>
-                                      <span className="text-[9px] uppercase tracking-wider block text-[#444]">Timeline Frame</span>
-                                      <p className="text-[#ccc] font-semibold font-sans mt-0.5">
+                                      <span className="text-[12px] uppercase tracking-wider block text-muted">Timeline Frame</span>
+                                      <p className="text-secondary font-semibold font-sans mt-0.5">
                                         {new Date(ev.start).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
                                         {ev.allDay ? ' (All Day Event)' : ` @ ${formatTime(ev.start, false)} – ${formatTime(ev.end, false)}`}
                                       </p>
@@ -360,14 +360,14 @@ export default function CalendarPage() {
 
                                     {ev.calendarName && (
                                       <div className="pt-1">
-                                        <span className="text-[9px] uppercase tracking-wider block text-[#444]">Target Calendar Ledger</span>
-                                        <p className="text-[#888] font-sans mt-0.5">{ev.calendarName}</p>
+                                        <span className="text-[12px] uppercase tracking-wider block text-muted">Target Calendar Ledger</span>
+                                        <p className="text-transfer font-sans mt-0.5">{ev.calendarName}</p>
                                       </div>
                                     )}
 
                                     {ev.location && (
                                       <div className="pt-1">
-                                        <span className="text-[9px] uppercase tracking-wider block text-[#444]">Location Node</span>
+                                        <span className="text-[12px] uppercase tracking-wider block text-muted">Location Node</span>
                                         <p className="text-white font-sans mt-0.5">📍 {ev.location}</p>
                                       </div>
                                     )}
@@ -375,24 +375,24 @@ export default function CalendarPage() {
 
                                   {ev.description && (
                                     <div>
-                                      <span className="text-[9px] font-mono uppercase tracking-wider block text-[#444] mb-1">Agenda Notes</span>
-                                      <p className="text-[#ccc] text-xs bg-black/40 p-2.5 rounded-xl whitespace-pre-wrap font-sans leading-relaxed">{ev.description}</p>
+                                      <span className="text-[12px] font-mono uppercase tracking-wider block text-muted mb-1">Agenda Notes</span>
+                                      <p className="text-secondary text-xs bg-black/40 p-2.5 rounded-xl whitespace-pre-wrap font-sans leading-relaxed">{ev.description}</p>
                                     </div>
                                   )}
 
                                   {/* Actions Triggers Section */}
-                                  <div className="flex items-center gap-4 pt-1.5 border-t border-[#1a1a1a]/40">
+                                  <div className="flex items-center gap-4 pt-1.5 border-t border-hairline/40">
                                     {ev.htmlLink && (
                                       <button 
                                         onClick={() => window.open(ev.htmlLink, '_blank')}
-                                        className="text-[#f0a050] text-xs font-semibold uppercase tracking-wider"
+                                        className="text-amber text-xs font-semibold uppercase tracking-wider"
                                       >
                                         Open in Google
                                       </button>
                                     )}
                                     <button 
                                       onClick={() => setDeleteConfirmEntry(ev)}
-                                      className="text-[#ef4444] text-xs font-semibold uppercase tracking-wider"
+                                      className="text-debt text-xs font-semibold uppercase tracking-wider"
                                     >
                                       Delete Event
                                     </button>
@@ -428,7 +428,7 @@ export default function CalendarPage() {
               type="button"
               onClick={handleAddEvent}
               disabled={saving || !newEvent.title || !newEvent.date}
-              className="w-full py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-40"
+              className="w-full py-3 rounded-xl bg-amber text-black text-base font-semibold disabled:opacity-40"
             >
               {saving ? 'Saving…' : 'Add'}
             </button>
@@ -486,7 +486,7 @@ export default function CalendarPage() {
                 type="button"
                 onClick={() => setDeleteConfirmEntry(null)}
                 disabled={deleting}
-                className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold disabled:opacity-40"
+                className="flex-1 py-3 rounded-xl bg-surface-3 text-white text-base font-semibold disabled:opacity-40"
               >
                 Keep
               </button>
@@ -494,14 +494,14 @@ export default function CalendarPage() {
                 type="button"
                 onClick={handleDeleteEvent}
                 disabled={deleting}
-                className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold disabled:opacity-50"
+                className="flex-1 py-3 rounded-xl bg-debt text-white text-base font-semibold disabled:opacity-50"
               >
                 {deleting ? 'Deleting…' : 'Delete Event'}
               </button>
             </div>
           }
         >
-          <p className="text-center text-sm text-[#888]">This action will permanently erase this schedule entry from Google servers.</p>
+          <p className="text-center text-sm text-transfer">This action will permanently erase this schedule entry from Google servers.</p>
         </Modal>
       )}
     </>

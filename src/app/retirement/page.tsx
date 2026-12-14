@@ -55,19 +55,19 @@ function writeCache(data: RetirementPayload) {
 }
 
 function ChangeCell({ label, change }: { label: string; change: RetirementChange | null }) {
-  const tone = !change || change.delta === 0 ? '#555' : change.delta > 0 ? '#22c55e' : '#ef4444';
+  const tone = !change || change.delta === 0 ? 'var(--text-muted)' : change.delta > 0 ? 'var(--green)' : 'var(--red)';
   return (
-    <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-3 text-center">
-      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">{label}</p>
+    <div className="bg-surface-2 border border-hairline rounded-2xl p-3 text-center">
+      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">{label}</p>
       {change ? (
         <>
           <p className="text-sm font-mono font-bold mt-1" style={{ color: tone }}>{signedMoney(change.delta)}</p>
           {change.pct != null && (
-            <p className="text-[10px] font-mono mt-0.5" style={{ color: tone }}>{signedPct(change.pct)}</p>
+            <p className="text-[11px] font-mono mt-0.5" style={{ color: tone }}>{signedPct(change.pct)}</p>
           )}
         </>
       ) : (
-        <p className="text-sm font-mono font-bold text-[#444] mt-1">—</p>
+        <p className="text-sm font-mono font-bold text-muted mt-1">—</p>
       )}
     </div>
   );
@@ -134,18 +134,18 @@ export default function RetirementPage() {
 
   return (
     <div className="min-h-screen bg-black text-white pb-24">
-      <div className="sticky top-0 z-30 bg-black border-b border-[#1a1a1a]">
+      <div className="sticky top-0 z-30 bg-black border-b border-hairline">
         <div className="px-4 pt-14 pb-3">
           <h1 className="text-xl font-bold text-white" style={{ fontFamily: 'Syne, sans-serif' }}>
             401(k)
           </h1>
           {refreshing ? (
-            <p className="flex items-center gap-1.5 text-[10px] text-[#f0a050] mt-0.5">
-              <span className="w-2.5 h-2.5 border-2 border-[#f0a050] border-t-transparent rounded-full animate-spin" />
+            <p className="flex items-center gap-1.5 text-[11px] text-amber mt-0.5">
+              <span className="w-2.5 h-2.5 border-2 border-amber border-t-transparent rounded-full animate-spin" />
               Refreshing…
             </p>
           ) : (
-            <p className="text-[10px] text-[#555] mt-0.5">Fidelity</p>
+            <p className="text-[11px] text-muted mt-0.5">Fidelity</p>
           )}
         </div>
       </div>
@@ -158,26 +158,26 @@ export default function RetirementPage() {
         <div className="px-4 pt-4 space-y-3">
           {loading && !data ? (
             <div className="flex justify-center pt-16">
-              <div className="w-5 h-5 border-2 border-[#f0a050] border-t-transparent rounded-full animate-spin" />
+              <div className="w-5 h-5 border-2 border-amber border-t-transparent rounded-full animate-spin" />
             </div>
           ) : problem === 'unauthorized' ? (
-            <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-8 text-center text-sm text-[#555]">
+            <div className="bg-surface-2 border border-hairline rounded-2xl p-8 text-center text-sm text-muted">
               Sign in to see your 401(k).
             </div>
           ) : problem === 'error' && !data ? (
-            <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-8 text-center text-sm text-[#555]">
+            <div className="bg-surface-2 border border-hairline rounded-2xl p-8 text-center text-sm text-muted">
               Couldn&apos;t load the 401(k).
             </div>
           ) : !latest ? (
-            <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-8 text-center">
-              <p className="text-sm text-[#888]">Updates daily from Fidelity</p>
+            <div className="bg-surface-2 border border-hairline rounded-2xl p-8 text-center">
+              <p className="text-sm text-transfer">Updates daily from Fidelity</p>
             </div>
           ) : (
             <>
-              <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-5 text-center">
-                <div className="text-[#888] text-xs font-semibold uppercase tracking-wider mb-1">Current Balance</div>
+              <div className="bg-surface-2 border border-hairline rounded-2xl p-5 text-center">
+                <div className="text-transfer text-xs font-semibold uppercase tracking-wider mb-1">Current Balance</div>
                 <div className="text-3xl font-mono font-bold text-white">{money(latest.balance)}</div>
-                <div className="text-[#555] text-[11px] font-mono mt-1">as of {formatLongDate(latest.date)}</div>
+                <div className="text-muted text-[11px] font-mono mt-1">as of {formatLongDate(latest.date)}</div>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
@@ -186,10 +186,10 @@ export default function RetirementPage() {
                 <ChangeCell label="1Y" change={data?.changes['1Y'] ?? null} />
               </div>
               {!data?.changes['1M'] && !data?.changes['3M'] && !data?.changes['1Y'] && (
-                <p className="text-[10px] text-[#555] text-center">Change shows once an older balance is on file.</p>
+                <p className="text-[11px] text-muted text-center">Change shows once an older balance is on file.</p>
               )}
 
-              <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
+              <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
                 <div className="flex justify-between items-center mb-3 gap-2">
                   <span className="text-xs font-semibold text-white">Balance</span>
                   <div className="flex flex-wrap justify-end gap-1">
@@ -198,8 +198,8 @@ export default function RetirementPage() {
                         key={item}
                         type="button"
                         onClick={() => setRange(item)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-mono font-semibold transition-colors ${
-                          range === item ? 'bg-[#f0a050] text-black' : 'bg-[#1a1a1a] text-[#555]'
+                        className={`px-2 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors ${
+                          range === item ? 'bg-amber text-black' : 'bg-surface-3 text-muted'
                         }`}
                       >
                         {item}
@@ -208,11 +208,11 @@ export default function RetirementPage() {
                   </div>
                 </div>
                 {shown.length === 0 ? (
-                  <p className="text-[11px] text-[#555] py-6 text-center">No balance in this range</p>
+                  <p className="text-[11px] text-muted py-6 text-center">No balance in this range</p>
                 ) : (
                   <TrendLine
                     points={shown.map((snapshot) => ({ date: snapshot.date, value: snapshot.balance }))}
-                    color="#f0a050"
+                    color="var(--amber)"
                     label="401(k) balance"
                     withYear={withYear}
                     formatValue={(value) => {

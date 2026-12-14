@@ -5,13 +5,13 @@ export type HealthRange = (typeof HEALTH_RANGES)[number];
 
 export const TREND_METRICS = [
   { key: 'steps', label: 'Steps', unit: '', decimals: 0, color: '#60a5fa' },
-  { key: 'active_calories', label: 'Active Energy', unit: 'kcal', decimals: 0, color: '#ef4444' },
-  { key: 'activity_minutes', label: 'Exercise', unit: 'min', decimals: 0, color: '#22c55e' },
+  { key: 'active_calories', label: 'Active Energy', unit: 'kcal', decimals: 0, color: 'var(--red)' },
+  { key: 'activity_minutes', label: 'Exercise', unit: 'min', decimals: 0, color: 'var(--green)' },
   { key: 'distance_mi', label: 'Distance', unit: 'mi', decimals: 2, color: '#34d399' },
   { key: 'flights_climbed', label: 'Flights', unit: 'floors', decimals: 0, color: '#f472b6' },
   { key: 'stand_hours', label: 'Stand', unit: 'hrs', decimals: 1, color: '#fb923c' },
   { key: 'sleep_hours', label: 'Sleep', unit: 'hrs', decimals: 1, color: '#818cf8' },
-  { key: 'resting_heart_rate', label: 'Resting Heart Rate', unit: 'bpm', decimals: 0, color: '#ef4444' },
+  { key: 'resting_heart_rate', label: 'Resting Heart Rate', unit: 'bpm', decimals: 0, color: 'var(--red)' },
   { key: 'hrv', label: 'HRV', unit: 'ms', decimals: 0, color: '#c084fc' },
   { key: 'heart_rate_avg', label: 'Avg Heart Rate', unit: 'bpm', decimals: 0, color: '#f87171' },
   { key: 'spo2', label: 'Blood Oxygen', unit: '%', decimals: 1, color: '#38bdf8' },

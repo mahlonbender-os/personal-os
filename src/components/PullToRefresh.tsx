@@ -116,21 +116,21 @@ export default function PullToRefresh({ onRefresh, children }: Props) {
       >
         {refreshing ? (
           <>
-            <div className="w-4 h-4 rounded-full border-2 border-[#f0a050] border-t-transparent animate-spin" />
-            <span className="text-[11px] font-semibold text-[#f0a050]">Refreshing…</span>
+            <div className="w-4 h-4 rounded-full border-2 border-amber border-t-transparent animate-spin" />
+            <span className="text-[11px] font-semibold text-amber">Refreshing…</span>
           </>
         ) : (
           <div
             className="w-7 h-7 rounded-full border-2 flex items-center justify-center"
             style={{
-              borderColor: triggered ? '#f0a050' : '#555',
+              borderColor: triggered ? 'var(--amber)' : 'var(--text-muted)',
               transform: `rotate(${triggered ? 180 : progress * 180}deg)`,
             }}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path
                 d="M6 2v8M3 7l3 3 3-3"
-                stroke={triggered ? '#f0a050' : '#888'}
+                stroke={triggered ? 'var(--amber)' : 'var(--transfer)'}
                 strokeWidth="1.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"

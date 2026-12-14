@@ -79,9 +79,9 @@ const MAINTENANCE_CATEGORIES = [
 const PROJECT_STATUSES = ['planned', 'in-progress', 'complete'];
 
 const STATUS_COLORS: Record<string, string> = {
-  planned: '#888',
-  'in-progress': '#f0a050',
-  complete: '#22c55e',
+  planned: 'var(--transfer)',
+  'in-progress': 'var(--amber)',
+  complete: 'var(--green)',
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -388,53 +388,53 @@ export default function HomePage() {
               >
                 Home
               </h1>
-              <p className="text-[#555] text-sm mt-0.5">
+              <p className="text-muted text-sm mt-0.5">
                 {profile?.address ?? 'Property overview'}
               </p>
             </div>
 
             {/* Live equity summary bar */}
-            <div className="mx-4 mb-4 bg-[#111] border border-[#1a1a1a] rounded-2xl px-4 py-3">
+            <div className="mx-4 mb-4 bg-surface-2 border border-hairline rounded-2xl px-4 py-3">
               {balancesLoading && !balances ? (
-                <p className="text-[#555] text-xs text-center py-1">Loading balances…</p>
+                <p className="text-muted text-xs text-center py-1">Loading balances…</p>
               ) : balances ? (
                 <>
                   <div className="flex justify-between items-start mb-3">
                     <div>
-                      <p className="text-[#555] text-xs mb-0.5">Est. Equity</p>
+                      <p className="text-muted text-xs mb-0.5">Est. Equity</p>
                       <p
                         className="font-mono text-xl font-bold"
-                        style={{ color: balances.equity >= 0 ? '#22c55e' : '#ef4444' }}
+                        style={{ color: balances.equity >= 0 ? 'var(--green)' : 'var(--red)' }}
                       >
                         {fmt(balances.equity)}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[#555] text-xs mb-0.5">Home Value</p>
-                      <p className="text-[#f0a050] font-mono text-sm font-semibold">
+                      <p className="text-muted text-xs mb-0.5">Home Value</p>
+                      <p className="text-amber font-mono text-sm font-semibold">
                         {fmt(balances.home_value)}
                       </p>
                     </div>
                   </div>
                   <div className="flex gap-3">
-                    <div className="flex-1 bg-[#1a1a1a] rounded-xl px-3 py-2">
-                      <p className="text-[#555] text-xs mb-0.5">HELOC</p>
-                      <p className="text-[#ef4444] font-mono text-sm">{fmt(balances.heloc_balance)}</p>
+                    <div className="flex-1 bg-surface-3 rounded-xl px-3 py-2">
+                      <p className="text-muted text-xs mb-0.5">HELOC</p>
+                      <p className="text-debt font-mono text-sm">{fmt(balances.heloc_balance)}</p>
                     </div>
-                    <div className="flex-1 bg-[#1a1a1a] rounded-xl px-3 py-2">
-                      <p className="text-[#555] text-xs mb-0.5">Mortgage</p>
-                      <p className="text-[#ef4444] font-mono text-sm">{fmt(balances.mortgage_balance)}</p>
+                    <div className="flex-1 bg-surface-3 rounded-xl px-3 py-2">
+                      <p className="text-muted text-xs mb-0.5">Mortgage</p>
+                      <p className="text-debt font-mono text-sm">{fmt(balances.mortgage_balance)}</p>
                     </div>
                   </div>
-                  <p className="text-[#333] text-xs text-center mt-2">Live from Finance · pulls on refresh</p>
+                  <p className="text-muted text-xs text-center mt-2">Live from Finance · pulls on refresh</p>
                 </>
               ) : (
-                <p className="text-[#555] text-xs text-center py-1">Could not load balances</p>
+                <p className="text-muted text-xs text-center py-1">Could not load balances</p>
               )}
             </div>
 
             {/* Tab bar */}
-            <div className="sticky top-0 z-30 flex border-b border-[#1a1a1a] bg-black">
+            <div className="sticky top-0 z-30 flex border-b border-hairline bg-black">
               {TABS.map((tab, i) => (
                 <button
                   key={tab}
@@ -445,8 +445,8 @@ export default function HomePage() {
                   }}
                   className={`flex-1 py-3 text-xs font-semibold transition-colors ${
                     activeTab === i
-                      ? 'text-[#f0a050] border-b-2 border-[#f0a050]'
-                      : 'text-[#555]'
+                      ? 'text-amber border-b-2 border-amber'
+                      : 'text-muted'
                   }`}
                 >
                   {tab}
@@ -458,12 +458,12 @@ export default function HomePage() {
             {activeTab === 0 && (
               <div className="px-4 pt-4 space-y-3">
                 <div className="flex justify-between items-center">
-                  <p className="text-[#555] text-xs font-semibold uppercase tracking-wider">Property Info</p>
-                  <button onClick={openEditProfile} className="text-[#f0a050] text-sm font-semibold">Edit</button>
+                  <p className="text-muted text-xs font-semibold uppercase tracking-wider">Property Info</p>
+                  <button onClick={openEditProfile} className="text-amber text-sm font-semibold">Edit</button>
                 </div>
 
                 {/* Property card */}
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
+                <div className="bg-surface-2 border border-hairline rounded-2xl overflow-hidden">
                   {[
                     { label: 'Address', value: profile?.address },
                     { label: 'Purchase Date', value: fmtDate(profile?.purchase_date) },
@@ -471,17 +471,17 @@ export default function HomePage() {
                   ].map((row, i, arr) => (
                     <div
                       key={row.label}
-                      className={`flex justify-between items-center px-4 py-3.5 ${i < arr.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}
+                      className={`flex justify-between items-center px-4 py-3.5 ${i < arr.length - 1 ? 'border-b border-hairline' : ''}`}
                     >
-                      <span className="text-[#888] text-sm">{row.label}</span>
+                      <span className="text-transfer text-sm">{row.label}</span>
                       <span className="text-white text-sm font-medium text-right max-w-[60%]">{row.value ?? '—'}</span>
                     </div>
                   ))}
                 </div>
 
                 {/* ── HELOC section ── */}
-                <p className="text-[#555] text-xs font-semibold uppercase tracking-wider pt-2">HELOC</p>
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
+                <p className="text-muted text-xs font-semibold uppercase tracking-wider pt-2">HELOC</p>
+                <div className="bg-surface-2 border border-hairline rounded-2xl overflow-hidden">
                   {[
                     { label: 'Lender', value: profile?.heloc_lender, mono: false, live: false },
                     { label: 'Credit Limit', value: fmt(profile?.heloc_credit_limit), mono: true, live: false },
@@ -491,11 +491,11 @@ export default function HomePage() {
                   ].map((row, i, arr) => (
                     <div
                       key={row.label}
-                      className={`flex justify-between items-center px-4 py-3.5 ${i < arr.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}
+                      className={`flex justify-between items-center px-4 py-3.5 ${i < arr.length - 1 ? 'border-b border-hairline' : ''}`}
                     >
-                      <span className="text-[#888] text-sm">{row.label}</span>
+                      <span className="text-transfer text-sm">{row.label}</span>
                       <div className="flex items-center gap-1.5">
-                        {row.live && <span className="text-[#22c55e] text-xs">live</span>}
+                        {row.live && <span className="text-money text-xs">live</span>}
                         <span className={`text-white text-sm font-medium ${row.mono ? 'font-mono' : ''}`}>
                           {row.value ?? '—'}
                         </span>
@@ -506,9 +506,9 @@ export default function HomePage() {
 
                 {/* HELOC utilization bar */}
                 {helocUtil !== null && (
-                  <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl px-4 py-3">
+                  <div className="bg-surface-2 border border-hairline rounded-2xl px-4 py-3">
                     <div className="flex justify-between mb-2">
-                      <span className="text-[#888] text-xs">HELOC Utilization</span>
+                      <span className="text-transfer text-xs">HELOC Utilization</span>
                       <span className="text-white text-xs font-mono">{helocUtil.toFixed(1)}%</span>
                     </div>
                     <div className="h-2 bg-[#222] rounded-full overflow-hidden">
@@ -516,15 +516,15 @@ export default function HomePage() {
                         className="h-full rounded-full transition-all"
                         style={{
                           width: `${helocUtil}%`,
-                          backgroundColor: helocUtil > 80 ? '#ef4444' : helocUtil > 50 ? '#f0a050' : '#22c55e',
+                          backgroundColor: helocUtil > 80 ? 'var(--red)' : helocUtil > 50 ? 'var(--amber)' : 'var(--green)',
                         }}
                       />
                     </div>
                     <div className="flex justify-between mt-1.5">
-                      <span className="text-[#555] text-xs font-mono">
+                      <span className="text-muted text-xs font-mono">
                         {balances ? fmt(balances.heloc_balance) : '—'} used
                       </span>
-                      <span className="text-[#555] text-xs font-mono">
+                      <span className="text-muted text-xs font-mono">
                         {balances && profile?.heloc_credit_limit
                           ? fmt(parseFloat(String(profile.heloc_credit_limit)) - balances.heloc_balance)
                           : '—'} available
@@ -534,8 +534,8 @@ export default function HomePage() {
                 )}
 
                 {/* ── Mortgage section ── */}
-                <p className="text-[#555] text-xs font-semibold uppercase tracking-wider pt-2">Mortgage</p>
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
+                <p className="text-muted text-xs font-semibold uppercase tracking-wider pt-2">Mortgage</p>
+                <div className="bg-surface-2 border border-hairline rounded-2xl overflow-hidden">
                   {[
                     { label: 'Lender', value: profile?.mortgage_lender ?? 'Wells Fargo', mono: false, live: false },
                     { label: 'Starting Balance', value: fmt(profile?.mortgage_original_balance), mono: true, live: false },
@@ -545,11 +545,11 @@ export default function HomePage() {
                   ].map((row, i, arr) => (
                     <div
                       key={row.label}
-                      className={`flex justify-between items-center px-4 py-3.5 ${i < arr.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}
+                      className={`flex justify-between items-center px-4 py-3.5 ${i < arr.length - 1 ? 'border-b border-hairline' : ''}`}
                     >
-                      <span className="text-[#888] text-sm">{row.label}</span>
+                      <span className="text-transfer text-sm">{row.label}</span>
                       <div className="flex items-center gap-1.5">
-                        {row.live && <span className="text-[#22c55e] text-xs">live</span>}
+                        {row.live && <span className="text-money text-xs">live</span>}
                         <span className={`text-white text-sm font-medium ${row.mono ? 'font-mono' : ''}`}>
                           {row.value ?? '—'}
                         </span>
@@ -560,24 +560,24 @@ export default function HomePage() {
 
                 {/* Mortgage payoff progress bar */}
                 {mortgagePaidPct !== null && (
-                  <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl px-4 py-3">
+                  <div className="bg-surface-2 border border-hairline rounded-2xl px-4 py-3">
                     <div className="flex justify-between mb-2">
-                      <span className="text-[#888] text-xs">Mortgage Paid Off</span>
+                      <span className="text-transfer text-xs">Mortgage Paid Off</span>
                       <span className="text-white text-xs font-mono">{mortgagePaidPct.toFixed(1)}%</span>
                     </div>
                     <div className="h-2 bg-[#222] rounded-full overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#22c55e] transition-all"
+                        className="h-full rounded-full bg-money transition-all"
                         style={{ width: `${mortgagePaidPct}%` }}
                       />
                     </div>
                     <div className="flex justify-between mt-1.5">
-                      <span className="text-[#555] text-xs font-mono">
+                      <span className="text-muted text-xs font-mono">
                         {mortgageOriginal && mortgageCurrent !== null
                           ? fmt(mortgageOriginal - mortgageCurrent)
                           : '—'} paid
                       </span>
-                      <span className="text-[#555] text-xs font-mono">
+                      <span className="text-muted text-xs font-mono">
                         {mortgageCurrent !== null ? fmt(mortgageCurrent) : '—'} remaining
                       </span>
                     </div>
@@ -585,16 +585,16 @@ export default function HomePage() {
                 )}
 
                 {profile?.notes && (
-                  <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl px-4 py-3">
-                    <p className="text-[#555] text-xs mb-1">Notes</p>
-                    <p className="text-[#ccc] text-sm">{profile.notes}</p>
+                  <div className="bg-surface-2 border border-hairline rounded-2xl px-4 py-3">
+                    <p className="text-muted text-xs mb-1">Notes</p>
+                    <p className="text-secondary text-sm">{profile.notes}</p>
                   </div>
                 )}
 
                 {!profile && (
                   <div className="text-center py-10">
-                    <p className="text-[#555] text-sm">No profile data yet.</p>
-                    <button onClick={openEditProfile} className="mt-3 text-[#f0a050] text-sm font-semibold">Add Profile Info</button>
+                    <p className="text-muted text-sm">No profile data yet.</p>
+                    <button onClick={openEditProfile} className="mt-3 text-amber text-sm font-semibold">Add Profile Info</button>
                   </div>
                 )}
               </div>
@@ -610,32 +610,32 @@ export default function HomePage() {
                         key={f}
                         onClick={() => setShowMaintenanceFilter(f)}
                         className={`text-xs px-3 py-1.5 rounded-full font-semibold transition-colors ${
-                          showMaintenanceFilter === f ? 'bg-[#f0a050] text-black' : 'bg-[#1a1a1a] text-[#888]'
+                          showMaintenanceFilter === f ? 'bg-amber text-black' : 'bg-surface-3 text-transfer'
                         }`}
                       >
                         {f.charAt(0).toUpperCase() + f.slice(1)}
                       </button>
                     ))}
                   </div>
-                  <button onClick={openAddMaintenance} className="text-[#f0a050] text-sm font-semibold">+ Add</button>
+                  <button onClick={openAddMaintenance} className="text-amber text-sm font-semibold">+ Add</button>
                 </div>
 
                 {filteredMaintenance.length === 0 ? (
                   <div className="text-center py-10">
-                    <p className="text-[#555] text-sm">No maintenance records.</p>
+                    <p className="text-muted text-sm">No maintenance records.</p>
                   </div>
                 ) : (
-                  <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
+                  <div className="bg-surface-2 border border-hairline rounded-2xl overflow-hidden">
                     {filteredMaintenance.map((item, i) => (
                       <div
                         key={item.id}
-                        className={`px-4 py-3.5 ${i < filteredMaintenance.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}
+                        className={`px-4 py-3.5 ${i < filteredMaintenance.length - 1 ? 'border-b border-hairline' : ''}`}
                       >
                         <div className="flex items-start gap-3">
                           <button
                             onClick={() => toggleMaintenanceComplete(item)}
                             className={`mt-0.5 w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-colors ${
-                              item.is_complete ? 'border-[#22c55e] bg-[#22c55e]' : 'border-[#333]'
+                              item.is_complete ? 'border-[#22c55e] bg-money' : 'border-[#333]'
                             }`}
                           >
                             {item.is_complete && (
@@ -646,22 +646,22 @@ export default function HomePage() {
                           </button>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-baseline justify-between gap-2">
-                              <p className={`text-sm font-medium ${item.is_complete ? 'text-[#555] line-through' : 'text-white'}`}>
+                              <p className={`text-sm font-medium ${item.is_complete ? 'text-muted line-through' : 'text-white'}`}>
                                 {item.title}
                               </p>
-                              {item.cost && <span className="text-[#888] text-xs font-mono flex-shrink-0">{fmt(item.cost)}</span>}
+                              {item.cost && <span className="text-transfer text-xs font-mono flex-shrink-0">{fmt(item.cost)}</span>}
                             </div>
                             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                              {item.category && <span className="text-[#f0a050] text-xs">{item.category}</span>}
-                              {item.due_date && !item.is_complete && <span className="text-[#555] text-xs">Due {fmtDate(item.due_date)}</span>}
-                              {item.completed_date && item.is_complete && <span className="text-[#22c55e] text-xs">Done {fmtDate(item.completed_date)}</span>}
-                              {item.contractor && <span className="text-[#555] text-xs">· {item.contractor}</span>}
-                              {item.is_recurring && <span className="text-[#888] text-xs">↻ {item.recurrence_months}mo</span>}
+                              {item.category && <span className="text-amber text-xs">{item.category}</span>}
+                              {item.due_date && !item.is_complete && <span className="text-muted text-xs">Due {fmtDate(item.due_date)}</span>}
+                              {item.completed_date && item.is_complete && <span className="text-money text-xs">Done {fmtDate(item.completed_date)}</span>}
+                              {item.contractor && <span className="text-muted text-xs">· {item.contractor}</span>}
+                              {item.is_recurring && <span className="text-transfer text-xs">↻ {item.recurrence_months}mo</span>}
                             </div>
                           </div>
                           <div className="flex gap-3 flex-shrink-0">
-                            <button onClick={() => openEditMaintenance(item)} className="text-[#555] text-xs">Edit</button>
-                            <button onClick={() => setDeleteMaintenanceId(item.id)} className="text-[#ef4444] text-xs">Del</button>
+                            <button onClick={() => openEditMaintenance(item)} className="text-muted text-xs">Edit</button>
+                            <button onClick={() => setDeleteMaintenanceId(item.id)} className="text-debt text-xs">Del</button>
                           </div>
                         </div>
                       </div>
@@ -675,20 +675,20 @@ export default function HomePage() {
             {activeTab === 2 && (
               <div className="px-4 pt-4 space-y-3">
                 <div className="flex justify-between items-center">
-                  <p className="text-[#555] text-xs font-semibold uppercase tracking-wider">
+                  <p className="text-muted text-xs font-semibold uppercase tracking-wider">
                     {projects.length} project{projects.length !== 1 ? 's' : ''}
                   </p>
-                  <button onClick={openAddProject} className="text-[#f0a050] text-sm font-semibold">+ Add</button>
+                  <button onClick={openAddProject} className="text-amber text-sm font-semibold">+ Add</button>
                 </div>
 
                 {projects.length > 0 && (
-                  <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl px-4 py-3 flex justify-between">
+                  <div className="bg-surface-2 border border-hairline rounded-2xl px-4 py-3 flex justify-between">
                     <div>
-                      <p className="text-[#555] text-xs">Total Estimated</p>
+                      <p className="text-muted text-xs">Total Estimated</p>
                       <p className="text-white font-mono text-sm">{fmt(totalProjectEstimated)}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[#555] text-xs">Total Actual</p>
+                      <p className="text-muted text-xs">Total Actual</p>
                       <p className="text-white font-mono text-sm">{fmt(totalProjectActual)}</p>
                     </div>
                   </div>
@@ -696,12 +696,12 @@ export default function HomePage() {
 
                 {projects.length === 0 ? (
                   <div className="text-center py-10">
-                    <p className="text-[#555] text-sm">No projects yet.</p>
+                    <p className="text-muted text-sm">No projects yet.</p>
                   </div>
                 ) : (
                   <div className="space-y-2">
                     {projects.map((p) => (
-                      <div key={p.id} className="bg-[#111] border border-[#1a1a1a] rounded-2xl px-4 py-3.5">
+                      <div key={p.id} className="bg-surface-2 border border-hairline rounded-2xl px-4 py-3.5">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
@@ -714,20 +714,20 @@ export default function HomePage() {
                               >
                                 {p.status ?? 'planned'}
                               </span>
-                              {p.funded_by && <span className="text-[#555] text-xs">{p.funded_by}</span>}
+                              {p.funded_by && <span className="text-muted text-xs">{p.funded_by}</span>}
                             </div>
                             <p className="text-white text-sm font-medium">{p.title}</p>
-                            {p.description && <p className="text-[#555] text-xs mt-0.5">{p.description}</p>}
+                            {p.description && <p className="text-muted text-xs mt-0.5">{p.description}</p>}
                             <div className="flex gap-3 mt-1.5 flex-wrap">
-                              {p.estimated_cost && <span className="text-[#888] text-xs font-mono">Est: {fmt(p.estimated_cost)}</span>}
-                              {p.actual_cost && <span className="text-[#f0a050] text-xs font-mono">Actual: {fmt(p.actual_cost)}</span>}
-                              {p.start_date && <span className="text-[#555] text-xs">Start: {fmtDate(p.start_date)}</span>}
-                              {p.completion_date && <span className="text-[#555] text-xs">Done: {fmtDate(p.completion_date)}</span>}
+                              {p.estimated_cost && <span className="text-transfer text-xs font-mono">Est: {fmt(p.estimated_cost)}</span>}
+                              {p.actual_cost && <span className="text-amber text-xs font-mono">Actual: {fmt(p.actual_cost)}</span>}
+                              {p.start_date && <span className="text-muted text-xs">Start: {fmtDate(p.start_date)}</span>}
+                              {p.completion_date && <span className="text-muted text-xs">Done: {fmtDate(p.completion_date)}</span>}
                             </div>
                           </div>
                           <div className="flex gap-3 flex-shrink-0">
-                            <button onClick={() => openEditProject(p)} className="text-[#555] text-xs">Edit</button>
-                            <button onClick={() => setDeleteProjectId(p.id)} className="text-[#ef4444] text-xs">Del</button>
+                            <button onClick={() => openEditProject(p)} className="text-muted text-xs">Edit</button>
+                            <button onClick={() => setDeleteProjectId(p.id)} className="text-debt text-xs">Del</button>
                           </div>
                         </div>
                       </div>
@@ -757,7 +757,7 @@ export default function HomePage() {
               type="button"
               onClick={saveProfile}
               disabled={saving}
-              className="w-full py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-amber text-black text-base font-semibold disabled:opacity-50"
             >
               {saving ? 'Saving…' : 'Save'}
             </button>
@@ -781,7 +781,7 @@ export default function HomePage() {
                 <FormRow label="Rate (%)" type="number" inputMode="decimal" value={editProfileForm.mortgage_interest_rate ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, mortgage_interest_rate: value })} />
                 <FormRow label="Payoff" type="date" value={editProfileForm.mortgage_payoff_date ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, mortgage_payoff_date: value })} />
               </FormSection>
-              <p className="text-[#333] text-xs px-1">Current balances and home value pull live from Finance.</p>
+              <p className="text-muted text-xs px-1">Current balances and home value pull live from Finance.</p>
               <FormSection>
                 <FormRow label="Notes" type="textarea" rows={3} value={editProfileForm.notes ?? ''} onChange={(value) => setEditProfileForm({ ...editProfileForm, notes: value })} />
               </FormSection>
@@ -800,7 +800,7 @@ export default function HomePage() {
               type="button"
               onClick={saveMaintenance}
               disabled={saving || !maintenanceForm.title}
-              className="w-full py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-amber text-black text-base font-semibold disabled:opacity-50"
             >
               {saving ? 'Saving…' : editMaintenance ? 'Update' : 'Add'}
             </button>
@@ -838,7 +838,7 @@ export default function HomePage() {
               type="button"
               onClick={saveProject}
               disabled={saving || !projectForm.title}
-              className="w-full py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-amber text-black text-base font-semibold disabled:opacity-50"
             >
               {saving ? 'Saving…' : editProject ? 'Update' : 'Add'}
             </button>
@@ -870,12 +870,12 @@ export default function HomePage() {
           align="sheet"
           footer={
             <div className="flex gap-3">
-              <button type="button" onClick={() => setDeleteMaintenanceId(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
-              <button type="button" onClick={deleteMaintenance} disabled={saving} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold disabled:opacity-50">Delete</button>
+              <button type="button" onClick={() => setDeleteMaintenanceId(null)} className="flex-1 py-3 rounded-xl bg-surface-3 text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={deleteMaintenance} disabled={saving} className="flex-1 py-3 rounded-xl bg-debt text-white text-base font-semibold disabled:opacity-50">Delete</button>
             </div>
           }
         >
-          <p className="text-center text-sm text-[#888]">This cannot be undone.</p>
+          <p className="text-center text-sm text-transfer">This cannot be undone.</p>
         </Modal>
       )}
 
@@ -887,12 +887,12 @@ export default function HomePage() {
           align="sheet"
           footer={
             <div className="flex gap-3">
-              <button type="button" onClick={() => setDeleteProjectId(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
-              <button type="button" onClick={deleteProject} disabled={saving} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold disabled:opacity-50">Delete</button>
+              <button type="button" onClick={() => setDeleteProjectId(null)} className="flex-1 py-3 rounded-xl bg-surface-3 text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={deleteProject} disabled={saving} className="flex-1 py-3 rounded-xl bg-debt text-white text-base font-semibold disabled:opacity-50">Delete</button>
             </div>
           }
         >
-          <p className="text-center text-sm text-[#888]">This cannot be undone.</p>
+          <p className="text-center text-sm text-transfer">This cannot be undone.</p>
         </Modal>
       )}
     </>

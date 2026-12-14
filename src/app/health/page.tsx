@@ -4,6 +4,10 @@ import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import PullToRefresh from '@/components/PullToRefresh';
 import HealthTrends from '@/components/health/HealthTrends';
+import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { Activity } from 'lucide-react';
 import { formatEasternWeekday } from '@/lib/dates';
 import { clearStorageKeys, freshFetch } from '@/lib/freshFetch';
 
@@ -42,7 +46,7 @@ const TABS = [
 type HealthTab = (typeof TABS)[number]['id'];
 
 function SectionLabel({ children }: { children: string }) {
-  return <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest px-1">{children}</p>;
+  return <p className="t-label px-1 text-muted">{children}</p>;
 }
 
 function HealthPageInner() {
@@ -153,7 +157,7 @@ function HealthPageInner() {
     { label: 'Deep', val: Number(log.sleep_deep_hours) || 0, color: '#6366f1' },
     { label: 'REM',  val: Number(log.sleep_rem_hours)  || 0, color: '#a78bfa' },
     { label: 'Core', val: Number(log.sleep_core_hours) || 0, color: '#818cf8' },
-    { label: 'Awake',val: Number(log.sleep_awake_hours)|| 0, color: '#f0a050' },
+    { label: 'Awake',val: Number(log.sleep_awake_hours)|| 0, color: 'var(--amber)' },
   ] : [];
   const sleepTotal = sleepStages.reduce((s, st) => s + st.val, 0);
 
@@ -165,34 +169,34 @@ function HealthPageInner() {
       ))
     : null;
 
-  const scoreColor = sleepScore === null ? '#555'
-    : sleepScore >= 80 ? '#22c55e'
-    : sleepScore >= 60 ? '#f0a050'
-    : '#ef4444';
+  const scoreColor = sleepScore === null ? 'var(--text-muted)'
+    : sleepScore >= 80 ? 'var(--green)'
+    : sleepScore >= 60 ? 'var(--amber)'
+    : 'var(--red)';
 
   return (
     <div className="fixed inset-0 bg-black text-white flex flex-col overflow-hidden select-none">
 
-      <div className="flex-shrink-0 bg-black border-b border-[#1a1a1a] pt-14 px-4 pb-3 z-30">
+      <div className="flex-shrink-0 bg-black border-b border-hairline pt-14 px-4 pb-3 z-30">
         <div className="flex justify-between items-baseline mb-3">
           <div className="min-w-0">
-            <h1 className="text-xl font-bold tracking-tight text-white font-display">Biometrics</h1>
+            <h1 className="t-title text-white">Biometrics</h1>
             {refreshing ? (
-              <p className="flex items-center gap-1.5 text-[10px] text-[#f0a050] font-semibold mt-0.5">
-                <span className="w-2.5 h-2.5 border-2 border-[#f0a050] border-t-transparent rounded-full animate-spin" />
+              <p className="flex items-center gap-1.5 text-[11px] text-amber font-semibold mt-0.5">
+                <span className="w-2.5 h-2.5 border-2 border-amber border-t-transparent rounded-full animate-spin" />
                 Refreshing…
               </p>
             ) : (
-              <p className="text-[10px] text-[#555] font-semibold uppercase tracking-wider mt-0.5 truncate">
+              <p className="text-[12px] text-muted font-semibold uppercase tracking-wider mt-0.5 truncate">
                 {dateStr || 'Apple Watch'}
               </p>
             )}
           </div>
           <div className="text-right shrink-0">
             {loading ? (
-              <div className="w-4 h-4 border-2 border-[#f0a050] border-t-transparent rounded-full animate-spin" />
+              <div className="w-4 h-4 border-2 border-amber border-t-transparent rounded-full animate-spin" />
             ) : (
-              <span className="text-[9px] font-mono font-medium text-[#22c55e] bg-[#22c55e]/10 px-2.5 py-1 rounded-full border border-[#22c55e]/20">
+              <span className="text-[11px] font-mono font-medium text-money bg-money/10 px-2.5 py-1 rounded-full border border-[#22c55e]/20">
                 Live Data Link
               </span>
             )}
@@ -206,7 +210,7 @@ function HealthPageInner() {
               type="button"
               onClick={() => selectTab(tab.id)}
               className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                activeTab === tab.id ? 'bg-[#f0a050] text-black' : 'bg-[#1a1a1a] text-[#555]'
+                activeTab === tab.id ? 'bg-amber text-black' : 'bg-surface-3 text-muted'
               }`}
             >
               {tab.label}
@@ -223,17 +227,13 @@ function HealthPageInner() {
           ) : loading && !log ? (
             <div className="space-y-3">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4 animate-pulse">
-                  <div className="h-3 w-20 bg-[#1a1a1a] rounded" />
-                  <div className="h-7 w-28 bg-[#1a1a1a] rounded mt-3" />
-                </div>
+                <Skeleton key={i} className="h-28 w-full rounded-2xl" />
               ))}
             </div>
           ) : !log ? (
-            <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-6 text-center">
-              <p className="text-sm text-[#888]">No readings yet</p>
-              <p className="text-[11px] text-[#555] mt-1">Pull down to refresh today&apos;s numbers.</p>
-            </div>
+            <Card>
+              <EmptyState icon={Activity} sentence="No readings yet. Pull down to refresh today's numbers." />
+            </Card>
           ) : (
             <div className="space-y-6">
 
@@ -241,79 +241,79 @@ function HealthPageInner() {
                 <SectionLabel>Activity</SectionLabel>
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Steps</p>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Steps</p>
                       <p className="text-2xl font-mono font-bold text-[#60a5fa] mt-2 truncate">
                         {fmt(log.steps, 0)}
                       </p>
                       <div className="w-full bg-sky-950/40 h-1.5 rounded-full mt-4 overflow-hidden">
                         <div className="bg-[#60a5fa] h-full rounded-full" style={{ width: `${Math.min(((log.steps || 0) / 10000) * 100, 100)}%` }} />
                       </div>
-                      <p className="text-[9px] text-[#555] mt-1">Goal: 10,000</p>
+                      <p className="text-[11px] text-muted mt-1">Goal: 10,000</p>
                     </div>
 
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Active Cal</p>
-                      <p className="text-2xl font-mono font-bold text-[#ef4444] mt-2 truncate">
-                        {fmt(log.active_calories, 0)} <span className="text-xs text-[#555] font-sans font-normal">kcal</span>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Active Cal</p>
+                      <p className="text-2xl font-mono font-bold text-debt mt-2 truncate">
+                        {fmt(log.active_calories, 0)} <span className="text-xs text-muted font-sans font-normal">kcal</span>
                       </p>
                       <div className="w-full bg-[#201111] h-1.5 rounded-full mt-4 overflow-hidden">
-                        <div className="bg-[#ef4444] h-full rounded-full" style={{ width: `${Math.min(((Number(log.active_calories) || 0) / 750) * 100, 100)}%` }} />
+                        <div className="bg-debt h-full rounded-full" style={{ width: `${Math.min(((Number(log.active_calories) || 0) / 750) * 100, 100)}%` }} />
                       </div>
-                      <p className="text-[9px] text-[#555] mt-1">Goal: 750 kcal</p>
+                      <p className="text-[11px] text-muted mt-1">Goal: 750 kcal</p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Exercise</p>
-                      <p className="text-2xl font-mono font-bold text-[#22c55e] mt-2 truncate">
-                        {fmt(log.activity_minutes, 0)} <span className="text-xs text-[#555] font-sans font-normal">min</span>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Exercise</p>
+                      <p className="text-2xl font-mono font-bold text-money mt-2 truncate">
+                        {fmt(log.activity_minutes, 0)} <span className="text-xs text-muted font-sans font-normal">min</span>
                       </p>
                       <div className="w-full bg-[#122418] h-1.5 rounded-full mt-4 overflow-hidden">
-                        <div className="bg-[#22c55e] h-full rounded-full" style={{ width: `${Math.min(((Number(log.activity_minutes) || 0) / 30) * 100, 100)}%` }} />
+                        <div className="bg-money h-full rounded-full" style={{ width: `${Math.min(((Number(log.activity_minutes) || 0) / 30) * 100, 100)}%` }} />
                       </div>
-                      <p className="text-[9px] text-[#555] mt-1">Goal: 30 min</p>
+                      <p className="text-[11px] text-muted mt-1">Goal: 30 min</p>
                     </div>
 
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Stand Hours</p>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Stand Hours</p>
                       <p className="text-2xl font-mono font-bold text-[#fb923c] mt-2 truncate">
-                        {fmt(log.stand_hours, 0)} <span className="text-xs text-[#555] font-sans font-normal">hrs</span>
+                        {fmt(log.stand_hours, 0)} <span className="text-xs text-muted font-sans font-normal">hrs</span>
                       </p>
                       <div className="w-full bg-orange-950/30 h-1.5 rounded-full mt-4 overflow-hidden">
                         <div className="bg-[#fb923c] h-full rounded-full" style={{ width: `${Math.min(((Number(log.stand_hours) || 0) / 12) * 100, 100)}%` }} />
                       </div>
-                      <p className="text-[9px] text-[#555] mt-1">Goal: 12 hrs</p>
+                      <p className="text-[11px] text-muted mt-1">Goal: 12 hrs</p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Distance</p>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Distance</p>
                       <p className="text-2xl font-mono font-bold text-[#34d399] mt-2 truncate">
                         {log.distance_km ? (Number(log.distance_km) * 0.621371).toFixed(2) : '--'}
-                        <span className="text-xs text-[#555] font-sans font-normal"> mi</span>
+                        <span className="text-xs text-muted font-sans font-normal"> mi</span>
                       </p>
                     </div>
 
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Flights</p>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Flights</p>
                       <p className="text-2xl font-mono font-bold text-[#f472b6] mt-2 truncate">
                         {fmt(log.flights_climbed, 0)}
-                        <span className="text-xs text-[#555] font-sans font-normal"> floors</span>
+                        <span className="text-xs text-muted font-sans font-normal"> floors</span>
                       </p>
                     </div>
                   </div>
 
                   {log.total_calories && (
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl flex justify-between items-center gap-3">
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl flex justify-between items-center gap-3">
                       <div className="min-w-0">
-                        <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Total Burn</p>
-                        <p className="text-sm text-[#ccc] mt-0.5">Active + BMR</p>
+                        <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Total Burn</p>
+                        <p className="text-sm text-secondary mt-0.5">Active + BMR</p>
                       </div>
                       <p className="text-xl font-mono font-bold text-white shrink-0">
-                        {fmt(log.total_calories, 0)} <span className="text-xs text-[#555]">kcal</span>
+                        {fmt(log.total_calories, 0)} <span className="text-xs text-muted">kcal</span>
                       </p>
                     </div>
                   )}
@@ -323,18 +323,18 @@ function HealthPageInner() {
               <section className="space-y-3">
                 <SectionLabel>Sleep</SectionLabel>
                 <div className="space-y-4">
-                  <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl">
+                  <div className="bg-surface-2 border border-hairline p-4 rounded-2xl">
                     <div className="flex justify-between items-start gap-3">
                       <div className="min-w-0">
-                        <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Total Sleep</p>
+                        <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Total Sleep</p>
                         <p className="text-4xl font-mono font-bold text-indigo-400 mt-2">
                           {todaySleep > 0 ? todaySleep.toFixed(1) : '--'}
-                          <span className="text-xs font-sans text-[#555] font-medium"> hrs</span>
+                          <span className="text-xs font-sans text-muted font-medium"> hrs</span>
                         </p>
                       </div>
                       {sleepScore !== null && (
                         <div className="text-right shrink-0">
-                          <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Sleep Score</p>
+                          <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Sleep Score</p>
                           <p className="text-3xl font-mono font-bold mt-1" style={{ color: scoreColor }}>
                             {sleepScore}
                           </p>
@@ -349,14 +349,14 @@ function HealthPageInner() {
                       />
                     </div>
                     <div className="flex justify-between mt-1">
-                      <p className="text-[9px] text-[#555]">0h</p>
-                      <p className="text-[9px] text-[#555]">Goal: 8h</p>
+                      <p className="text-[11px] text-muted">0h</p>
+                      <p className="text-[11px] text-muted">Goal: 8h</p>
                     </div>
                   </div>
 
                   {sleepTotal > 0 && (
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider mb-3">Stage Breakdown</p>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider mb-3">Stage Breakdown</p>
                       <div className="flex h-4 rounded-full overflow-hidden w-full">
                         {sleepStages.filter(s => s.val > 0).map((stage) => (
                           <div
@@ -372,8 +372,8 @@ function HealthPageInner() {
                         {sleepStages.map((stage) => (
                           <div key={stage.label} className="flex items-center gap-2 min-w-0">
                             <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: stage.color }} />
-                            <span className="text-[10px] text-[#888] truncate">{stage.label}</span>
-                            <span className="text-[10px] font-mono ml-auto shrink-0" style={{ color: stage.color }}>
+                            <span className="text-[11px] text-transfer truncate">{stage.label}</span>
+                            <span className="text-[11px] font-mono ml-auto shrink-0" style={{ color: stage.color }}>
                               {stage.val > 0 ? `${stage.val.toFixed(1)}h` : '--'}
                             </span>
                           </div>
@@ -382,15 +382,15 @@ function HealthPageInner() {
                     </div>
                   )}
 
-                  <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl flex justify-between items-center gap-3">
+                  <div className="bg-surface-2 border border-hairline p-4 rounded-2xl flex justify-between items-center gap-3">
                     <div className="min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">7-Day Average</p>
-                      <p className="text-sm font-mono text-[#ccc] mt-1 truncate">{avgSleep} hrs / night</p>
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">7-Day Average</p>
+                      <p className="text-sm font-mono text-secondary mt-1 truncate">{avgSleep} hrs / night</p>
                     </div>
-                    <span className={`text-[10px] font-mono px-2.5 py-1 rounded-full shrink-0 ${
+                    <span className={`text-[11px] font-mono px-2.5 py-1 rounded-full shrink-0 ${
                       Number(avgSleep) >= 7.0
-                        ? 'bg-[#22c55e]/10 text-[#22c55e] border border-[#22c55e]/20'
-                        : 'bg-[#f0a050]/10 text-[#f0a050] border border-[#f0a050]/20'
+                        ? 'bg-money/10 text-money border border-[#22c55e]/20'
+                        : 'bg-amber/10 text-amber border border-amber/20'
                     }`}>
                       {Number(avgSleep) >= 7.0 ? 'Optimal' : 'Deficit'}
                     </span>
@@ -401,73 +401,73 @@ function HealthPageInner() {
               <section className="space-y-3">
                 <SectionLabel>Vitals</SectionLabel>
                 <div className="space-y-4">
-                  <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl">
-                    <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider mb-4">Heart Rate</p>
+                  <div className="bg-surface-2 border border-hairline p-4 rounded-2xl">
+                    <p className="text-[12px] font-semibold text-muted uppercase tracking-wider mb-4">Heart Rate</p>
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="min-w-0">
-                        <p className="text-[9px] text-[#555] uppercase tracking-wider">Min</p>
+                        <p className="text-[12px] text-muted uppercase tracking-wider">Min</p>
                         <p className="text-xl font-mono font-bold text-[#60a5fa] mt-1">{fmt(log.heart_rate_min, 0)}</p>
-                        <p className="text-[9px] text-[#555]">bpm</p>
+                        <p className="text-[11px] text-muted">bpm</p>
                       </div>
-                      <div className="border-x border-[#1a1a1a] min-w-0">
-                        <p className="text-[9px] text-[#555] uppercase tracking-wider">Avg</p>
-                        <p className="text-xl font-mono font-bold text-[#ef4444] mt-1">{fmt(log.heart_rate_avg, 0)}</p>
-                        <p className="text-[9px] text-[#555]">bpm</p>
+                      <div className="border-x border-hairline min-w-0">
+                        <p className="text-[12px] text-muted uppercase tracking-wider">Avg</p>
+                        <p className="text-xl font-mono font-bold text-debt mt-1">{fmt(log.heart_rate_avg, 0)}</p>
+                        <p className="text-[11px] text-muted">bpm</p>
                       </div>
                       <div className="min-w-0">
-                        <p className="text-[9px] text-[#555] uppercase tracking-wider">Max</p>
+                        <p className="text-[12px] text-muted uppercase tracking-wider">Max</p>
                         <p className="text-xl font-mono font-bold text-rose-400 mt-1">{fmt(log.heart_rate_max, 0)}</p>
-                        <p className="text-[9px] text-[#555]">bpm</p>
+                        <p className="text-[11px] text-muted">bpm</p>
                       </div>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Resting HR</p>
-                      <p className="text-3xl font-mono font-bold text-[#ef4444] mt-2 truncate">
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Resting HR</p>
+                      <p className="text-3xl font-mono font-bold text-debt mt-2 truncate">
                         {fmt(log.resting_heart_rate, 0)}
-                        <span className="text-xs uppercase tracking-wider text-[#555] font-sans font-semibold"> bpm</span>
+                        <span className="text-xs uppercase tracking-wider text-muted font-sans font-semibold"> bpm</span>
                       </p>
                     </div>
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">HRV</p>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">HRV</p>
                       <p className="text-3xl font-mono font-bold text-purple-400 mt-2 truncate">
                         {fmt(log.hrv, 0)}
-                        <span className="text-xs uppercase tracking-wider text-[#555] font-sans font-semibold"> ms</span>
+                        <span className="text-xs uppercase tracking-wider text-muted font-sans font-semibold"> ms</span>
                       </p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Blood O₂</p>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Blood O₂</p>
                       <p className="text-3xl font-mono font-bold text-sky-400 mt-2 truncate">
                         {fmt(log.spo2, 1)}
-                        <span className="text-xs uppercase tracking-wider text-[#555] font-sans font-semibold"> %</span>
+                        <span className="text-xs uppercase tracking-wider text-muted font-sans font-semibold"> %</span>
                       </p>
                     </div>
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl min-w-0">
-                      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Resp. Rate</p>
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl min-w-0">
+                      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Resp. Rate</p>
                       <p className="text-3xl font-mono font-bold text-teal-400 mt-2 truncate">
                         {fmt(log.respiratory_rate, 1)}
-                        <span className="text-xs uppercase tracking-wider text-[#555] font-sans font-semibold"> /min</span>
+                        <span className="text-xs uppercase tracking-wider text-muted font-sans font-semibold"> /min</span>
                       </p>
                     </div>
                   </div>
 
                   {log.vo2_max && (
-                    <div className="bg-[#111] border border-[#1a1a1a] p-4 rounded-2xl flex justify-between items-center gap-3">
+                    <div className="bg-surface-2 border border-hairline p-4 rounded-2xl flex justify-between items-center gap-3">
                       <div className="min-w-0">
-                        <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">VO₂ Max</p>
-                        <p className="text-[10px] text-[#555] mt-0.5">Cardio fitness</p>
+                        <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">VO₂ Max</p>
+                        <p className="text-[12px] text-muted mt-0.5">Cardio fitness</p>
                       </div>
                       <div className="text-right min-w-0">
                         <p className="text-xl font-mono font-bold text-emerald-400">
                           {fmt(log.vo2_max, 1)}
-                          <span className="text-xs text-[#555] font-sans font-normal"> ml/kg/min</span>
+                          <span className="text-xs text-muted font-sans font-normal"> ml/kg/min</span>
                         </p>
-                        <p className="text-[9px] text-[#555] mt-0.5">
+                        <p className="text-[11px] text-muted mt-0.5">
                           {Number(log.vo2_max) >= 42 ? 'Above Average' : Number(log.vo2_max) >= 35 ? 'Average' : 'Below Average'}
                         </p>
                       </div>

@@ -142,7 +142,7 @@ export default function TasksPage() {
         <div className="pb-24 min-h-screen bg-black text-white">
 
           {/* Sticky Header Row */}
-          <div className="sticky top-0 z-30 bg-black border-b border-[#1a1a1a]">
+          <div className="sticky top-0 z-30 bg-black border-b border-hairline">
             <div className="flex items-center gap-2 px-4 pt-14 pb-3">
               <button
                 onClick={() => setShowListPicker(!showListPicker)}
@@ -151,12 +151,12 @@ export default function TasksPage() {
                 <h1 className="text-xl font-bold truncate text-white" style={{ fontFamily: 'Syne, system-ui, sans-serif' }}>
                   {loadingLists ? 'Tasks' : (activeList?.title || 'Tasks')}
                 </h1>
-                <ChevronDown className={`w-4 h-4 text-[#555] shrink-0 transition-transform ${showListPicker ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-4 h-4 text-muted shrink-0 transition-transform ${showListPicker ? 'rotate-180' : ''}`} />
               </button>
               
               <button
                 onClick={() => setShowCompleted(!showCompleted)}
-                className={`p-2 rounded-full transition-colors ${showCompleted ? 'text-[#f0a050]' : 'text-[#444]'}`}
+                className={`p-2 rounded-full transition-colors ${showCompleted ? 'text-amber' : 'text-muted'}`}
               >
                 {showCompleted ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
               </button>
@@ -167,14 +167,14 @@ export default function TasksPage() {
                   if (navigator.vibrate) navigator.vibrate(8);
                   setShowAddTask(true);
                 }}
-                className="text-sm font-semibold text-[#f0a050] active:opacity-70 transition-opacity px-2 py-1 ml-1"
+                className="text-sm font-semibold text-amber active:opacity-70 transition-opacity px-2 py-1 ml-1"
               >
                 Add Task
               </button>
             </div>
             
             {!loadingLists && activeList && (
-              <div className="flex items-center gap-3 px-4 pb-3 text-[11px] font-mono text-[#555] uppercase tracking-wider">
+              <div className="flex items-center gap-3 px-4 pb-3 text-[11px] font-mono text-muted uppercase tracking-wider">
                 <span>{pendingCount} pending</span>
                 {completedCount > 0 && (
                   <span>· {completedCount} completed</span>
@@ -185,46 +185,46 @@ export default function TasksPage() {
 
           {/* Slide Down List Picker Registry Overlay Deck */}
           {showListPicker && (
-            <div className="mx-4 mt-2 bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden shadow-2xl z-40 relative">
+            <div className="mx-4 mt-2 bg-surface-2 border border-hairline rounded-2xl overflow-hidden shadow-2xl z-40 relative">
               {lists.map(list => (
                 <button
                   key={list.id}
                   onClick={() => { setActiveListId(list.id); setShowListPicker(false); }}
-                  className={`w-full flex items-center gap-3 px-4 py-3.5 text-left border-b border-[#1a1a1a]/40 last:border-0 active:bg-black/40 ${
+                  className={`w-full flex items-center gap-3 px-4 py-3.5 text-left border-b border-hairline/40 last:border-0 active:bg-black/40 ${
                     list.id === activeListId ? 'bg-black/30' : ''
                   }`}
                 >
-                  <List className="w-4 h-4 text-[#555] shrink-0" />
-                  <span className={`text-sm font-medium flex-1 ${list.id === activeListId ? 'text-[#f0a050]' : 'text-[#ccc]'}`}>{list.title}</span>
-                  {list.id === activeListId && <Check className="w-4 h-4 text-[#f0a050]" />}
+                  <List className="w-4 h-4 text-muted shrink-0" />
+                  <span className={`text-sm font-medium flex-1 ${list.id === activeListId ? 'text-amber' : 'text-secondary'}`}>{list.title}</span>
+                  {list.id === activeListId && <Check className="w-4 h-4 text-amber" />}
                 </button>
               ))}
               {showNewList ? (
-                <div className="px-4 py-3 flex gap-2 border-t border-[#1a1a1a] bg-black/50">
+                <div className="px-4 py-3 flex gap-2 border-t border-hairline bg-black/50">
                   <input
                     type="text"
                     value={newListTitle}
                     onChange={e => setNewListTitle(e.target.value)}
                     placeholder="List name..."
-                    className="flex-1 bg-black border border-[#1a1a1a] rounded-xl px-3 py-2 text-sm text-white placeholder-[#333] outline-none focus:border-[#f0a050]"
+                    className="flex-1 bg-black border border-hairline rounded-xl px-3 py-2 text-sm text-white placeholder-muted outline-none focus:border-amber"
                     autoFocus
                     onKeyDown={e => e.key === 'Enter' && createList()}
                   />
                   <button
                     onClick={createList}
                     disabled={!newListTitle.trim() || creatingList}
-                    className="bg-[#f0a050] text-black rounded-xl px-3 py-2 text-sm font-bold disabled:opacity-50 font-mono uppercase tracking-wide"
+                    className="bg-amber text-black rounded-xl px-3 py-2 text-sm font-bold disabled:opacity-50 font-mono uppercase tracking-wide"
                   >
                     {creatingList ? '…' : 'Add'}
                   </button>
-                  <button onClick={() => setShowNewList(false)} className="p-2 text-[#555] active:text-[#ef4444]">
+                  <button onClick={() => setShowNewList(false)} className="p-2 text-muted active:text-debt">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               ) : (
                 <button
                   onClick={() => setShowNewList(true)}
-                  className="w-full flex items-center gap-3 px-4 py-3.5 text-[#f0a050] border-t border-[#1a1a1a] active:bg-black/20 font-semibold text-sm"
+                  className="w-full flex items-center gap-3 px-4 py-3.5 text-amber border-t border-hairline active:bg-black/20 font-semibold text-sm"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Create New List Deck</span>
@@ -237,15 +237,15 @@ export default function TasksPage() {
           <div className="px-4 py-3 space-y-2">
             {loadingTasks ? (
               [...Array(4)].map((_, i) => (
-                <div key={i} className="h-14 bg-[#111] border border-[#1a1a1a] rounded-xl animate-pulse mb-2" />
+                <div key={i} className="h-14 bg-surface-2 border border-hairline rounded-xl animate-pulse mb-2" />
               ))
             ) : displayedTasks.length === 0 ? (
-              <div className="text-center py-16 bg-[#111] border border-[#1a1a1a] rounded-2xl">
-                <CheckSquare className="w-10 h-10 mx-auto text-[#222] mb-3" />
-                <p className="text-[#555] font-medium text-sm">
+              <div className="text-center py-16 bg-surface-2 border border-hairline rounded-2xl">
+                <CheckSquare className="w-10 h-10 mx-auto text-muted mb-3" />
+                <p className="text-muted font-medium text-sm">
                   {showCompleted ? 'No tasks logged' : 'Execution space clear'}
                 </p>
-                <p className="text-[11px] text-[#333] font-mono uppercase mt-1">Tap Add Task above to record logs</p>
+                <p className="text-[11px] text-muted font-mono uppercase mt-1">Tap Add Task above to record logs</p>
               </div>
             ) : (
               displayedTasks.map(task => {
@@ -254,14 +254,14 @@ export default function TasksPage() {
                 const expanded = expandedTaskId === task.id;
 
                 return (
-                  <div key={task.id} className="bg-[#111] border border-[#1a1a1a] rounded-xl overflow-hidden transition-all">
+                  <div key={task.id} className="bg-surface-2 border border-hairline rounded-xl overflow-hidden transition-all">
                     {/* Main operational row container */}
                     <div className={`flex items-center gap-3 p-3.5 ${completed ? 'opacity-40' : ''}`}>
                       {/* Checkbox Trigger Toggle Box */}
                       <button
                         onClick={() => toggleComplete(task)}
                         className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                          completed ? 'bg-[#f0a050] border-[#f0a050]' : 'border-[#333] hover:border-[#f0a050]/50'
+                          completed ? 'bg-amber border-amber' : 'border-[#333] hover:border-amber/50'
                         }`}
                       >
                         {completed && <Check className="w-3 h-3 text-black stroke-[3]" />}
@@ -272,12 +272,12 @@ export default function TasksPage() {
                         className="flex-1 min-w-0 cursor-pointer"
                         onClick={() => !completed && setExpandedTaskId(expanded ? null : task.id)}
                       >
-                        <p className={`text-sm font-medium leading-snug ${completed ? 'line-through text-[#555]' : 'text-white'}`}>
+                        <p className={`text-sm font-medium leading-snug ${completed ? 'line-through text-muted' : 'text-white'}`}>
                           {task.title}
                         </p>
                         {due && !expanded && (
                           <span className={`text-[11px] font-mono flex items-center gap-1 mt-1 ${
-                            due.overdue ? 'text-[#ef4444]' : due.urgent ? 'text-[#f0a050]' : 'text-[#444]'
+                            due.overdue ? 'text-debt' : due.urgent ? 'text-amber' : 'text-muted'
                           }`}>
                             <Clock className="w-3 h-3" />
                             {due.label}
@@ -301,14 +301,14 @@ export default function TasksPage() {
 
                     {/* Uniform Expanded Details Sub Panel Layout Structure */}
                     {expanded && (
-                      <div className="border-t border-[#1a1a1a] bg-black/20">
+                      <div className="border-t border-hairline bg-black/20">
                         {(task.notes || due) && (
-                          <div className="px-4 py-3 border-b border-[#1a1a1a]/60 space-y-2">
+                          <div className="px-4 py-3 border-b border-hairline/60 space-y-2">
                             {due && (
                               <div>
-                                <span className="text-[9px] uppercase font-mono tracking-wider text-[#444] block">Deadline Limit</span>
+                                <span className="text-[12px] uppercase font-mono tracking-wider text-muted block">Deadline Limit</span>
                                 <p className={`text-xs flex items-center gap-1 font-mono font-bold mt-0.5 ${
-                                  due.overdue ? 'text-[#ef4444]' : due.urgent ? 'text-[#f0a050]' : 'text-[#888]'
+                                  due.overdue ? 'text-debt' : due.urgent ? 'text-amber' : 'text-transfer'
                                 }`}>
                                   <Clock className="w-3 h-3" />
                                   {due.overdue ? 'Overdue · ' : ''}{due.label}
@@ -317,8 +317,8 @@ export default function TasksPage() {
                             )}
                             {task.notes && (
                               <div>
-                                <span className="text-[9px] uppercase font-mono tracking-wider text-[#444] block mb-0.5">Task Description</span>
-                                <p className="text-xs text-[#ccc] font-sans whitespace-pre-wrap bg-black/40 p-2 rounded-xl leading-relaxed">{task.notes}</p>
+                                <span className="text-[12px] uppercase font-mono tracking-wider text-muted block mb-0.5">Task Description</span>
+                                <p className="text-xs text-secondary font-sans whitespace-pre-wrap bg-black/40 p-2 rounded-xl leading-relaxed">{task.notes}</p>
                               </div>
                             )}
                           </div>
@@ -326,13 +326,13 @@ export default function TasksPage() {
                         <div className="flex text-xs font-semibold uppercase tracking-wider font-mono">
                           <button
                             onClick={() => { setEditingTask(task); setExpandedTaskId(null); }}
-                            className="flex-1 py-3 text-[#f0a050] border-r border-[#1a1a1a] active:bg-black/30"
+                            className="flex-1 py-3 text-amber border-r border-hairline active:bg-black/30"
                           >
                             Edit Task
                           </button>
                           <button
                             onClick={() => deleteTask(task.id)}
-                            className="flex-1 py-3 text-[#ef4444] active:bg-black/30"
+                            className="flex-1 py-3 text-debt active:bg-black/30"
                           >
                             Delete
                           </button>
@@ -342,7 +342,7 @@ export default function TasksPage() {
 
                     {/* Subtasks loops nested underneath panel blocks */}
                     {task.subtasks && task.subtasks.length > 0 && (
-                      <div className="ml-9 border-l border-[#1a1a1a] pl-4 space-y-1 pb-3 pt-1">
+                      <div className="ml-9 border-l border-hairline pl-4 space-y-1 pb-3 pt-1">
                         {task.subtasks
                           .filter(s => showCompleted || s.status === 'needsAction')
                           .map(sub => (
@@ -350,12 +350,12 @@ export default function TasksPage() {
                               <button
                                 onClick={() => toggleComplete(sub)}
                                 className={`shrink-0 w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                                  sub.status === 'completed' ? 'bg-[#f0a050] border-[#f0a050]' : 'border-[#222] hover:border-primary'
+                                  sub.status === 'completed' ? 'bg-amber border-amber' : 'border-[#222] hover:border-primary'
                                 }`}
                               >
                                 {sub.status === 'completed' && <Check className="w-2.5 h-2.5 text-black stroke-[3]" />}
                               </button>
-                              <span className={`text-xs ${sub.status === 'completed' ? 'line-through text-[#555]' : 'text-[#ccc]'}`}>
+                              <span className={`text-xs ${sub.status === 'completed' ? 'line-through text-muted' : 'text-secondary'}`}>
                                 {sub.title}
                               </span>
                             </div>
@@ -467,7 +467,7 @@ function AddTaskSheet({ listId, onClose, onSave }: {
           type="button"
           onClick={handleSave}
           disabled={!title.trim() || saving}
-          className="w-full bg-[#f0a050] text-black rounded-xl py-3.5 text-base font-bold disabled:opacity-40"
+          className="w-full bg-amber text-black rounded-xl py-3.5 text-base font-bold disabled:opacity-40"
         >
           {saving ? 'Adding…' : 'Add Task'}
         </button>
@@ -492,7 +492,7 @@ function AddTaskSheet({ listId, onClose, onSave }: {
                     placeholder={`Subtask ${i + 1}`}
                     className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder-[#444]"
                   />
-                  <button type="button" onClick={() => removeSubtask(i)} className="shrink-0 p-1 text-[#555] active:text-[#ef4444]" aria-label="Remove subtask">
+                  <button type="button" onClick={() => removeSubtask(i)} className="shrink-0 p-1 text-muted active:text-debt" aria-label="Remove subtask">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -500,7 +500,7 @@ function AddTaskSheet({ listId, onClose, onSave }: {
               <button
                 type="button"
                 onClick={addSubtask}
-                className="flex w-full items-center gap-1 px-4 py-3 text-left text-sm font-semibold text-[#f0a050]"
+                className="flex w-full items-center gap-1 px-4 py-3 text-left text-sm font-semibold text-amber"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Subtask</span>

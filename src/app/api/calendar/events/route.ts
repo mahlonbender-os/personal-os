@@ -1,75 +1,80 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { google } from "googleapis";
+import { NextRequest, NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 
-function logGoogleError(label: string, error: unknown) {
-  const err = error as {
-    message?: string;
-    status?: number;
-    code?: unknown;
-    response?: { status?: number };
-  };
-  const status =
-    err?.response?.status ??
-    (typeof err?.status === "number" ? err.status : undefined) ??
-    (typeof err?.code === "number" ? err.code : undefined);
-  console.error(label, err?.message ?? "unknown", status !== undefined ? `status=${status}` : "");
+export const dynamic = 'force-dynamic';
+
+const CALENDAR = 'https://www.googleapis.com/calendar/v3';
+
+function logGoogleError(label: string, status: number | undefined, message: string) {
+  console.error(label, message || 'unknown', status !== undefined ? `status=${status}` : '');
+}
+
+async function googleJson(token: string, url: string, init?: RequestInit) {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+  });
+  if (!res.ok) {
+    let message = res.statusText;
+    try {
+      const body = await res.json();
+      message = body?.error?.message || message;
+    } catch {
+      message = res.statusText;
+    }
+    const error = new Error(message) as Error & { status?: number };
+    error.status = res.status;
+    throw error;
+  }
+  if (res.status === 204) return null;
+  return res.json();
 }
 
 export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session?.accessToken) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
     const { searchParams } = new URL(request.url);
-    const daysAhead = parseInt(searchParams.get("days") || "14");
-
-    const oauth2Client = new google.auth.OAuth2(
-      process.env.GOOGLE_CLIENT_ID,
-      process.env.GOOGLE_CLIENT_SECRET
-    );
-
-    oauth2Client.setCredentials({
-      access_token: session.accessToken,
-      refresh_token: session.refreshToken,
-    });
-
-    const calendar = google.calendar({ version: "v3", auth: oauth2Client });
+    const daysAhead = parseInt(searchParams.get('days') || '14', 10);
+    const token = session.accessToken;
 
     const now = new Date();
     const future = new Date();
     future.setDate(future.getDate() + daysAhead);
 
-    // Get list of all calendars first
-    const calListResponse = await calendar.calendarList.list();
-    const calendars = calListResponse.data.items || [];
-
-    // Fetch events from all calendars
-    const allEvents: any[] = [];
+    const calList = await googleJson(token, `${CALENDAR}/users/me/calendarList`);
+    const calendars = calList?.items || [];
+    const allEvents: Record<string, unknown>[] = [];
 
     for (const cal of calendars) {
-      if (!cal.id) continue;
+      if (!cal?.id) continue;
       try {
-        const eventsResponse = await calendar.events.list({
-          calendarId: cal.id,
+        const params = new URLSearchParams({
           timeMin: now.toISOString(),
           timeMax: future.toISOString(),
-          singleEvents: true,
-          orderBy: "startTime",
-          maxResults: 50,
+          singleEvents: 'true',
+          orderBy: 'startTime',
+          maxResults: '50',
         });
-
-        const events = eventsResponse.data.items || [];
-        events.forEach((event) => {
+        const eventsResponse = await googleJson(
+          token,
+          `${CALENDAR}/calendars/${encodeURIComponent(cal.id)}/events?${params}`,
+        );
+        const events = eventsResponse?.items || [];
+        events.forEach((event: any) => {
           allEvents.push({
             id: event.id,
             calendarId: cal.id,
             calendarName: cal.summary,
             calendarColor: cal.backgroundColor,
-            title: event.summary || "(No title)",
+            title: event.summary || '(No title)',
             description: event.description || null,
             location: event.location || null,
             start: event.start?.dateTime || event.start?.date,
@@ -79,25 +84,17 @@ export async function GET(request: NextRequest) {
             htmlLink: event.htmlLink,
           });
         });
-      } catch (e) {
-        // Skip calendars we can't read
-        logGoogleError(`Error fetching calendar ${cal.id}:`, e);
+      } catch (error) {
+        const err = error as Error & { status?: number };
+        logGoogleError(`Error fetching calendar ${cal.id}:`, err.status, err.message);
       }
     }
 
-    // Sort all events by start time
-    allEvents.sort((a, b) => {
-      const aTime = new Date(a.start).getTime();
-      const bTime = new Date(b.start).getTime();
-      return aTime - bTime;
-    });
-
+    allEvents.sort((a, b) => new Date(String(a.start)).getTime() - new Date(String(b.start)).getTime());
     return NextResponse.json({ events: allEvents, calendars });
-  } catch (error: any) {
-    logGoogleError("Calendar events error:", error);
-    return NextResponse.json(
-      { error: error.message || "Failed to fetch events" },
-      { status: 500 }
-    );
+  } catch (error) {
+    const err = error as Error & { status?: number };
+    logGoogleError('Calendar events error:', err.status, err.message);
+    return NextResponse.json({ error: err.message || 'Failed to fetch events' }, { status: 500 });
   }
 }

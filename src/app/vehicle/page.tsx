@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import PullToRefresh from '@/components/PullToRefresh';
 import Modal from '@/components/Modal';
 import FuelLogForm from '@/components/FuelLogForm';
@@ -8,6 +8,11 @@ import PlacesInput from '@/components/PlacesInput';
 import { FormSection } from '@/components/form/FormSection';
 import { FormRow } from '@/components/form/FormRow';
 import { clearStorageKeys, freshFetch } from '@/lib/freshFetch';
+import { analyzeFuel } from '@/lib/fuelStats';
+import FuelInsights from '@/components/vehicle/FuelInsights';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Fuel } from 'lucide-react';
 
 const TABS = ['Overview', 'Fuel', 'Maintenance'];
 const SERVICE_TYPES = [
@@ -32,7 +37,7 @@ function fmtDate(d: string) {
 function renewalColor(d: string) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = Math.round((new Date(d + 'T00:00:00').getTime() - today.getTime()) / 86400000);
-  return days < 0 ? '#ef4444' : days < 30 ? '#f0a050' : '#22c55e';
+  return days < 0 ? 'var(--red)' : days < 30 ? 'var(--amber)' : 'var(--green)';
 }
 
 function mapsUrl(q: string) {
@@ -51,6 +56,7 @@ export default function VehiclePage() {
   const [vehicleInfo, setVehicleInfo] = useState<any>(null);
   const [fuelEntries, setFuelEntries] = useState<any[]>([]);
   const [maintEntries, setMaintEntries] = useState<any[]>([]);
+  const [booted, setBooted] = useState(false);
 
   // Setup modal
   const [showSetup, setShowSetup] = useState(false);
@@ -102,7 +108,7 @@ export default function VehiclePage() {
       const f = localStorage.getItem('vehicle-fuel'); if (f) setFuelEntries(JSON.parse(f));
       const m = localStorage.getItem('vehicle-maint'); if (m) setMaintEntries(JSON.parse(m));
     } catch {}
-    fetchAll(false);
+    fetchAll(false).finally(() => setBooted(true));
   }, []);
 
   // ─── Derived calculations ──────────────────────────────────────────────────
@@ -154,6 +160,18 @@ export default function VehiclePage() {
   }
 
   const hasSetup = !!(vehicleInfo?.make);
+  const fuelYear = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' }).slice(0, 4);
+  const fuelStats = useMemo(() => analyzeFuel(fuelEntries, fuelYear), [fuelEntries, fuelYear]);
+  const fuelByMonth = useMemo(() => {
+    const groups = new Map<string, typeof fuelEntriesWithMPG>();
+    fuelEntriesWithMPG.forEach((entry) => {
+      const key = String(entry.date || '').slice(0, 7) || 'Undated';
+      const list = groups.get(key) || [];
+      list.push(entry);
+      groups.set(key, list);
+    });
+    return Array.from(groups.entries());
+  }, [fuelEntriesWithMPG]);
 
   // ─── Vehicle setup ─────────────────────────────────────────────────────────
   async function saveSetup() {
@@ -255,38 +273,26 @@ export default function VehiclePage() {
         <div className="pb-24 min-h-screen bg-black text-white">
 
           {/* Sticky Tab Header Row Wrapper */}
-          <div className="sticky top-0 z-30 bg-black border-b border-[#1a1a1a]">
+          <div className="sticky top-0 z-30 bg-black border-b border-hairline">
             <div className="flex items-center justify-between px-4 pt-14 pb-3">
               <div>
-                <h1 className="text-xl font-bold text-white" style={{ fontFamily: 'Syne, system-ui, sans-serif' }}>
+                <h1 className="t-title text-white">
                   {hasSetup ? `${vehicleInfo.year} ${vehicleInfo.make}` : 'Vehicle'}
                 </h1>
-                <p className="text-[10px] text-[#555] mt-0.5 font-mono">
+                <p className="t-caption mt-0.5 font-mono text-muted">
                   {hasSetup ? (vehicleInfo.license_plate || 'No plate set') : 'Set up vehicle metrics'}
                 </p>
               </div>
-
-              <button
-                onClick={() => {
-                  if (navigator.vibrate) navigator.vibrate(8);
-                  if (activeTab === 0) openSetup();
-                  if (activeTab === 1) openAddFuel();
-                  if (activeTab === 2) openAddMaint();
-                }}
-                className="text-sm font-semibold text-[#f0a050] active:opacity-70 transition-opacity px-2 py-1"
-              >
-                {activeTab === 0 ? (hasSetup ? 'Edit Info' : 'Set Up') : activeTab === 1 ? 'Log Fuel' : 'Log Service'}
-              </button>
             </div>
 
             {/* Tab switch mechanism layout wrapper */}
-            <div className="flex border-t border-[#1a1a1a]">
+            <div className="flex border-t border-hairline">
               {TABS.map((tab, i) => (
                 <button
                   key={tab}
-                  onClick={() => { setActiveTab(i); window.scrollTo(0, 0); navigator.vibrate && navigator.vibrate(8); }}
+                  onClick={() => { setActiveTab(i); window.scrollTo(0, 0); }}
                   className={`flex-1 py-3 text-xs font-semibold transition-colors ${
-                    activeTab === i ? 'text-[#f0a050] border-b-2 border-[#f0a050]' : 'text-[#555]'
+                    activeTab === i ? 'text-amber border-b-2 border-amber' : 'text-muted'
                   }`}
                 >
                   {tab}
@@ -298,83 +304,86 @@ export default function VehiclePage() {
           {/* ─── OVERVIEW TAB ─── */}
           {activeTab === 0 && (
             <div className="px-4 pt-4 space-y-3">
+              <button type="button" onClick={openSetup} className="press w-full rounded-xl border border-hairline py-3 text-sm font-semibold text-amber">
+                {hasSetup ? 'Edit vehicle info' : 'Set up vehicle'}
+              </button>
 
-              <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-                <p className="text-[#f0a050] text-xs font-semibold uppercase tracking-wider mb-2 font-mono">Specifications</p>
+              <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
+                <p className="text-amber text-xs font-semibold uppercase tracking-wider mb-2 font-mono">Specifications</p>
                 {hasSetup ? (
                   <div className="grid grid-cols-2 gap-y-2 text-sm">
                     <div>
-                      <p className="text-[#555] text-xs uppercase font-mono">Model</p>
+                      <p className="text-muted text-xs uppercase font-mono">Model</p>
                       <p className="text-white font-medium">{vehicleInfo.model} {vehicleInfo.trim_level && `(${vehicleInfo.trim_level})`}</p>
                     </div>
                     <div>
-                      <p className="text-[#555] text-xs uppercase font-mono">Color</p>
+                      <p className="text-muted text-xs uppercase font-mono">Color</p>
                       <p className="text-white font-medium">{vehicleInfo.color || '—'}</p>
                     </div>
-                    <div className="col-span-2 pt-1 border-t border-[#1a1a1a]/40 mt-1">
-                      <p className="text-[#555] text-xs uppercase font-mono">VIN Identifier</p>
+                    <div className="col-span-2 pt-1 border-t border-hairline/40 mt-1">
+                      <p className="text-muted text-xs uppercase font-mono">VIN Identifier</p>
                       <p className="text-white font-mono text-xs mt-0.5 tracking-wider">{vehicleInfo.vin || '—'}</p>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-[#555] text-sm py-2">Tap Set Up in the top header to configure details</p>
+                  <p className="text-muted text-sm py-2">Tap Set Up in the top header to configure details</p>
                 )}
               </div>
 
               {/* Telemetry Grid */}
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-                  <p className="text-[#555] text-xs uppercase tracking-wide mb-1.5 font-mono">Current Odometer</p>
+                <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
+                  <p className="text-muted text-xs uppercase tracking-wide mb-1.5 font-mono">Current Odometer</p>
                   <p className="text-white text-2xl font-mono font-bold">{currentMileage ? currentMileage.toLocaleString() : '—'}</p>
-                  {currentMileage != null && <p className="text-[#555] text-xs mt-0.5">total miles</p>}
+                  {currentMileage != null && <p className="text-muted text-xs mt-0.5">total miles</p>}
                 </div>
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-                  <p className="text-[#555] text-xs uppercase tracking-wide mb-1.5 font-mono">Next Oil Change</p>
+                <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
+                  <p className="text-muted text-xs uppercase tracking-wide mb-1.5 font-mono">Next Oil Change</p>
                   {nextOilChangeMiles ? (
                     <>
                       <p className="text-white text-xl font-mono font-bold">{nextOilChangeMiles.toLocaleString()}</p>
                       {milesUntilOil != null && (
-                        <p className="text-xs mt-0.5 font-mono font-bold" style={{ color: milesUntilOil < 0 ? '#ef4444' : milesUntilOil < 500 ? '#f0a050' : '#22c55e' }}>
+                        <p className="text-xs mt-0.5 font-mono font-bold" style={{ color: milesUntilOil < 0 ? 'var(--red)' : milesUntilOil < 500 ? 'var(--amber)' : 'var(--green)' }}>
                           {milesUntilOil > 0 ? `${milesUntilOil.toLocaleString()} mi left` : `${Math.abs(milesUntilOil).toLocaleString()} mi overdue`}
                         </p>
                       )}
                     </>
-                  ) : <p className="text-[#555] text-sm mt-1">No log detected</p>}
+                  ) : <p className="text-muted text-sm mt-1">No log detected</p>}
                 </div>
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-                  <p className="text-[#555] text-xs uppercase tracking-wide mb-1.5 font-mono">Fuel Efficiency</p>
+                <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
+                  <p className="text-muted text-xs uppercase tracking-wide mb-1.5 font-mono">Fuel Efficiency</p>
                   {lifetimeMPG ? (
                     <>
                       <p className="text-white text-2xl font-mono font-bold">{lifetimeMPG.toFixed(1)}</p>
-                      <p className="text-[#555] text-xs mt-0.5">Lifetime MPG</p>
+                      <p className="text-muted text-xs mt-0.5">Lifetime MPG</p>
                     </>
-                  ) : <p className="text-[#555] text-sm mt-1">Requires 2+ logs</p>}
+                  ) : <p className="text-muted text-sm mt-1">Requires 2+ logs</p>}
                 </div>
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-                  <p className="text-[#555] text-xs uppercase tracking-wide mb-1.5 font-mono">{yr} Cost Matrix</p>
+                <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
+                  <p className="text-muted text-xs uppercase tracking-wide mb-1.5 font-mono">{yr} Cost Matrix</p>
                   {costPerMile ? (
                     <>
                       <p className="text-white text-2xl font-mono font-bold">${costPerMile.toFixed(2)}</p>
-                      <p className="text-[#555] text-xs mt-0.5">per driving mile</p>
+                      <p className="text-muted text-xs mt-0.5">per driving mile</p>
                     </>
-                  ) : <p className="text-[#555] text-sm mt-1">No spend logged</p>}
+                  ) : <p className="text-muted text-sm mt-1">No spend logged</p>}
                 </div>
               </div>
 
               {/* Expirations alert container panel */}
               {(vehicleInfo?.registration_expires || vehicleInfo?.inspection_expires) && (
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
+                <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
                   <p className="text-white font-semibold mb-3">Regulatory Renewals</p>
                   <div className="space-y-2">
                     {vehicleInfo.registration_expires && (
                       <div className="flex items-center justify-between">
-                        <p className="text-[#ccc] text-sm">Registration Expiry</p>
+                        <p className="text-secondary text-sm">Registration Expiry</p>
                         <p className="text-sm font-mono font-bold" style={{ color: renewalColor(vehicleInfo.registration_expires) }}>{fmtDate(vehicleInfo.registration_expires)}</p>
                       </div>
                     )}
                     {vehicleInfo.inspection_expires && (
                       <div className="flex items-center justify-between">
-                        <p className="text-[#ccc] text-sm">Inspection Stickers</p>
+                        <p className="text-secondary text-sm">Inspection Stickers</p>
                         <p className="text-sm font-mono font-bold" style={{ color: renewalColor(vehicleInfo.inspection_expires) }}>{fmtDate(vehicleInfo.inspection_expires)}</p>
                       </div>
                     )}
@@ -383,20 +392,20 @@ export default function VehiclePage() {
               )}
 
               {/* Service lists display log summary layout panel wrapper */}
-              <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
+              <div className="bg-surface-2 border border-hairline rounded-2xl overflow-hidden">
                 <div className="px-4 pt-4 pb-2 flex items-center justify-between">
                   <p className="text-white font-semibold">Recent Service Records</p>
                   {maintEntries.length > 5 && (
-                    <button onClick={() => { setActiveTab(2); window.scrollTo(0, 0); }} className="text-[#f0a050] text-xs font-semibold font-mono">See all</button>
+                    <button onClick={() => { setActiveTab(2); window.scrollTo(0, 0); }} className="text-amber text-xs font-semibold font-mono">See all</button>
                   )}
                 </div>
                 <div className="px-4 pb-4">
                   {maintEntries.length === 0 ? (
                     <>
-                      <p className="text-[#555] text-sm italic">No maintenance logged yet</p>
+                      <p className="text-muted text-sm italic">No maintenance logged yet</p>
                       <button
                         onClick={() => { setActiveTab(2); window.scrollTo(0, 0); setTimeout(openAddMaint, 50); }}
-                        className="text-[#f0a050] text-sm mt-1 font-semibold"
+                        className="text-amber text-sm mt-1 font-semibold"
                       >
                         Log your first service →
                       </button>
@@ -404,12 +413,12 @@ export default function VehiclePage() {
                   ) : (
                     <div className="space-y-2">
                       {maintEntries.slice(0, 5).map(e => (
-                        <div key={e.id} className="flex items-center justify-between py-1.5 border-b border-[#1a1a1a] last:border-0">
+                        <div key={e.id} className="flex items-center justify-between py-1.5 border-b border-hairline last:border-0">
                           <div>
                             <p className="text-white text-sm font-medium">{e.service_type}</p>
-                            <p className="text-[#555] text-xs font-mono mt-0.5">{fmtDate(e.date)}{e.mileage ? ` · ${e.mileage.toLocaleString()} mi` : ''}</p>
+                            <p className="text-muted text-xs font-mono mt-0.5">{fmtDate(e.date)}{e.mileage ? ` · ${e.mileage.toLocaleString()} mi` : ''}</p>
                           </div>
-                          <p className="text-[#ccc] text-sm font-mono font-semibold">{e.cost ? fmt(e.cost) : '—'}</p>
+                          <p className="text-secondary text-sm font-mono font-semibold">{e.cost ? fmt(e.cost) : '—'}</p>
                         </div>
                       ))}
                     </div>
@@ -418,18 +427,18 @@ export default function VehiclePage() {
               </div>
 
               {yrTotal > 0 && (
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
+                <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
                   <p className="text-white font-semibold mb-3">{yr} Running Cost Summary</p>
                   <div className="space-y-2">
                     <div className="flex justify-between">
-                      <p className="text-[#ccc] text-sm">Fuel Spend</p>
-                      <p className="text-[#ccc] text-sm font-mono">{fmt(yrFuelSpend)}</p>
+                      <p className="text-secondary text-sm">Fuel Spend</p>
+                      <p className="text-secondary text-sm font-mono">{fmt(yrFuelSpend)}</p>
                     </div>
                     <div className="flex justify-between">
-                      <p className="text-[#ccc] text-sm">Maintenance</p>
-                      <p className="text-[#ccc] text-sm font-mono">{fmt(yrMaintSpend)}</p>
+                      <p className="text-secondary text-sm">Maintenance</p>
+                      <p className="text-secondary text-sm font-mono">{fmt(yrMaintSpend)}</p>
                     </div>
-                    <div className="flex justify-between pt-2 border-t border-[#1a1a1a]">
+                    <div className="flex justify-between pt-2 border-t border-hairline">
                       <p className="text-white text-sm font-semibold">Aggregate Cost Total</p>
                       <p className="text-white text-sm font-mono font-bold">{fmt(yrTotal)}</p>
                     </div>
@@ -442,34 +451,38 @@ export default function VehiclePage() {
           {/* ─── FUEL TAB ─── */}
           {activeTab === 1 && (
             <div className="px-4 pt-4 space-y-3">
-
-              {fuelEntries.length >= 2 && lifetimeMPG && (
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-                  <div className="flex justify-between">
-                    <div>
-                      <p className="text-[#555] text-xs uppercase tracking-wide font-mono">Lifetime Avg MPG</p>
-                      <p className="text-white text-2xl font-mono font-bold mt-1">{lifetimeMPG.toFixed(1)}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[#555] text-xs uppercase tracking-wide font-mono">{yr} Total Fuel Spend</p>
-                      <p className="text-white text-2xl font-mono font-bold mt-1">{fmt(yrFuelSpend)}</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Fuel accordion logs items display framework loop mapping */}
-              {fuelEntriesWithMPG.length === 0 ? (
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-6 text-center">
-                  <p className="text-[#555] text-sm">No fill-ups logged yet</p>
+              {!booted ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-40 w-full rounded-2xl" />
+                  <Skeleton className="h-28 w-full rounded-2xl" />
+                  <Skeleton className="h-16 w-full rounded-2xl" />
                 </div>
               ) : (
-                fuelEntriesWithMPG.map(e => {
+                <>
+                  <FuelInsights stats={fuelStats} />
+                  <button type="button" onClick={openAddFuel} className="press w-full rounded-xl border border-hairline py-3 text-sm font-semibold text-amber">
+                    Log fill-up
+                  </button>
+                </>
+              )}
+
+              {fuelEntriesWithMPG.length === 0 ? (
+                booted ? null : <EmptyState icon={Fuel} sentence="No fill-ups logged yet." />
+              ) : (
+                fuelByMonth.map(([month, entries]) => (
+                <div key={month} className="space-y-3">
+                  <p className="t-label px-1 text-muted">{(() => {
+                    const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+                    const [year, mon] = month.split('-');
+                    const name = names[Number(mon) - 1];
+                    return name ? `${name} ${year}` : month;
+                  })()}</p>
+                  {entries.map((e: any) => {
                   const expanded = expandedFuel.has(e.id);
                   return (
-                    <div key={e.id} className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
+                    <div key={e.id} className="bg-surface-2 border border-hairline rounded-2xl overflow-hidden">
                       <div
-                        className="p-4 flex items-center justify-between cursor-pointer active:bg-[#161616]"
+                        className="p-4 flex items-center justify-between cursor-pointer active:bg-surface-3"
                         onClick={() => {
                           const next = new Set(expandedFuel);
                           expanded ? next.delete(e.id) : next.add(e.id);
@@ -480,17 +493,17 @@ export default function VehiclePage() {
                           <div className="flex items-center gap-2">
                             <p className="text-white font-bold font-mono">{fmt(e.total_cost)}</p>
                             {e.mpg && (
-                              <span className="text-[#22c55e] text-xs font-mono bg-[#22c55e]/10 px-1.5 py-0.5 rounded-md font-bold">
+                              <span className="text-money text-xs font-mono bg-money/10 px-1.5 py-0.5 rounded-md font-bold">
                                 {e.mpg.toFixed(1)} MPG
                               </span>
                             )}
                           </div>
-                          <p className="text-[#555] text-xs mt-0.5 font-mono">
+                          <p className="text-muted text-xs mt-0.5 font-mono">
                             {fmtDate(e.date)}{e.odometer ? ` · ${e.odometer.toLocaleString()} mi` : ''}
                           </p>
                         </div>
                         <div className="flex items-center gap-3 ml-2 shrink-0">
-                          <p className="text-[#ccc] text-sm font-mono font-medium">
+                          <p className="text-secondary text-sm font-mono font-medium">
                             {e.gallons ? `${Number(e.gallons).toFixed(2)} gal` : '—'}
                           </p>
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#555" strokeWidth="2"
@@ -501,39 +514,39 @@ export default function VehiclePage() {
                       </div>
 
                       {expanded && (
-                        <div className="px-4 pb-4 pt-3 border-t border-[#1a1a1a] space-y-2 bg-black/20">
-                          <div className="grid grid-cols-2 gap-2 text-xs text-[#888] font-mono">
+                        <div className="px-4 pb-4 pt-3 border-t border-hairline space-y-2 bg-black/20">
+                          <div className="grid grid-cols-2 gap-2 text-xs text-transfer font-mono">
                             <div>
-                              <p className="text-[#555] uppercase tracking-wide">Unit Pricing</p>
+                              <p className="text-muted uppercase tracking-wide">Unit Pricing</p>
                               <p className="text-white text-sm mt-0.5 font-bold">{e.price_per_gallon ? `$${Number(e.price_per_gallon).toFixed(3)}/gal` : '—'}</p>
                             </div>
                             <div>
-                              <p className="text-[#555] uppercase tracking-wide">Exact Fuel Volume</p>
+                              <p className="text-muted uppercase tracking-wide">Exact Fuel Volume</p>
                               <p className="text-white text-sm mt-0.5 font-bold">{e.gallons ? `${Number(e.gallons).toFixed(3)} gal` : '—'}</p>
                             </div>
                           </div>
 
                           {e.station && (
-                            <div className="flex items-center justify-between pt-1 border-t border-[#1a1a1a]/40 mt-1">
-                              <p className="text-[#ccc] text-xs font-mono truncate max-w-[85%]">{e.station}</p>
-                              <div onClick={(ev) => { ev.stopPropagation(); window.open(mapsUrl(e.station), '_blank'); }} className="text-[#f0a050] px-2 py-0.5 active:opacity-40 cursor-pointer" aria-label="View on Google Maps">
-                                <span className="text-sm">📍</span>
+                            <div className="flex items-center justify-between pt-1 border-t border-hairline/40 mt-1">
+                              <p className="text-secondary text-xs font-mono truncate max-w-[85%]">{e.station}</p>
+                              <div onClick={(ev) => { ev.stopPropagation(); window.open(mapsUrl(e.station), '_blank'); }} className="cursor-pointer px-2 py-0.5 text-[12px] font-semibold text-amber">
+                                Map
                               </div>
                             </div>
                           )}
 
-                          {e.notes && <p className="text-[#ccc] text-xs bg-black/40 p-2.5 rounded-xl whitespace-pre-wrap leading-relaxed">{e.notes}</p>}
+                          {e.notes && <p className="text-secondary text-xs bg-black/40 p-2.5 rounded-xl whitespace-pre-wrap leading-relaxed">{e.notes}</p>}
 
                           <div className="flex items-center gap-4 pt-1">
                             <button
                               onClick={() => {
                                 setEditFuelEntry(e);
                               }}
-                              className="text-[#f0a050] text-xs font-bold uppercase tracking-wider font-mono"
+                              className="text-amber text-xs font-bold uppercase tracking-wider font-mono"
                             >
                               Edit record
                             </button>
-                            <button onClick={() => setDeleteFuelId(e.id)} className="text-[#ef4444] text-xs font-bold uppercase tracking-wider font-mono">
+                            <button onClick={() => setDeleteFuelId(e.id)} className="text-debt text-xs font-bold uppercase tracking-wider font-mono">
                               Delete record
                             </button>
                           </div>
@@ -541,7 +554,9 @@ export default function VehiclePage() {
                       )}
                     </div>
                   );
-                })
+                  })}
+                </div>
+                ))
               )}
             </div>
           )}
@@ -549,18 +564,21 @@ export default function VehiclePage() {
           {/* ─── MAINTENANCE TAB ─── */}
           {activeTab === 2 && (
             <div className="px-4 pt-4 space-y-3">
+              <button type="button" onClick={openAddMaint} className="press w-full rounded-xl border border-hairline py-3 text-sm font-semibold text-amber">
+                Log service
+              </button>
 
               {maintEntries.length === 0 ? (
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-6 text-center">
-                  <p className="text-[#555] text-sm">No service records found</p>
+                <div className="bg-surface-2 border border-hairline rounded-2xl p-6 text-center">
+                  <p className="text-muted text-sm">No service records found</p>
                 </div>
               ) : (
                 maintEntries.map(e => {
                   const expanded = expandedMaint.has(e.id);
                   return (
-                    <div key={e.id} className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
+                    <div key={e.id} className="bg-surface-2 border border-hairline rounded-2xl overflow-hidden">
                       <div
-                        className="p-4 flex items-center justify-between cursor-pointer active:bg-[#161616]"
+                        className="p-4 flex items-center justify-between cursor-pointer active:bg-surface-3"
                         onClick={() => {
                           const next = new Set(expandedMaint);
                           expanded ? next.delete(e.id) : next.add(e.id);
@@ -569,10 +587,10 @@ export default function VehiclePage() {
                       >
                         <div className="flex-1 min-w-0">
                           <p className="text-white font-semibold text-sm">{e.service_type}</p>
-                          <p className="text-[#555] text-xs font-mono mt-0.5">{fmtDate(e.date)}{e.mileage ? ` · ${e.mileage.toLocaleString()} mi` : ''}</p>
+                          <p className="text-muted text-xs font-mono mt-0.5">{fmtDate(e.date)}{e.mileage ? ` · ${e.mileage.toLocaleString()} mi` : ''}</p>
                         </div>
                         <div className="flex items-center gap-3 ml-2 shrink-0">
-                          <p className="text-[#ccc] text-sm font-mono font-semibold">{e.cost ? fmt(e.cost) : '—'}</p>
+                          <p className="text-secondary text-sm font-mono font-semibold">{e.cost ? fmt(e.cost) : '—'}</p>
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#555" strokeWidth="2"
                             style={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>
                             <path d="M6 9l6 6 6-6" />
@@ -580,27 +598,27 @@ export default function VehiclePage() {
                         </div>
                       </div>
                       {expanded && (
-                        <div className="px-4 pb-4 pt-3 border-t border-[#1a1a1a] space-y-2 bg-black/20">
+                        <div className="px-4 pb-4 pt-3 border-t border-hairline space-y-2 bg-black/20">
                           {e.shop ? (
-                            <div className="flex items-center justify-between border-b border-[#1a1a1a]/40 pb-1 mb-1">
-                              <p className="text-[#ccc] text-xs font-mono truncate max-w-[85%]">{e.shop}</p>
-                              <div onClick={(ev) => { ev.stopPropagation(); window.open(mapsUrl(e.shop), '_blank'); }} className="text-[#f0a050] px-2 py-0.5 active:opacity-40 cursor-pointer" aria-label="View on Google Maps">
+                            <div className="flex items-center justify-between border-b border-hairline/40 pb-1 mb-1">
+                              <p className="text-secondary text-xs font-mono truncate max-w-[85%]">{e.shop}</p>
+                              <div onClick={(ev) => { ev.stopPropagation(); window.open(mapsUrl(e.shop), '_blank'); }} className="text-amber px-2 py-0.5 active:opacity-40 cursor-pointer" aria-label="View on Google Maps">
                                 <span className="text-sm">📍</span>
                               </div>
                             </div>
                           ) : null}
-                          {e.notes ? <p className="text-[#ccc] text-xs bg-black/40 p-2.5 rounded-xl whitespace-pre-wrap leading-relaxed">{e.notes}</p> : null}
+                          {e.notes ? <p className="text-secondary text-xs bg-black/40 p-2.5 rounded-xl whitespace-pre-wrap leading-relaxed">{e.notes}</p> : null}
                           <div className="flex items-center gap-4 pt-1">
                             <button
                               onClick={() => {
                                 setEditMaintEntry(e);
                                 setEditMaint({ date: e.date || '', service_type: e.service_type || 'Oil Change', mileage: e.mileage != null ? String(e.mileage) : '', cost: e.cost != null ? String(e.cost) : '', shop: e.shop || '', notes: e.notes || '' });
                               }}
-                              className="text-[#f0a050] text-xs font-bold uppercase tracking-wider font-mono"
+                              className="text-amber text-xs font-bold uppercase tracking-wider font-mono"
                             >
                               Edit record
                             </button>
-                            <button onClick={() => setDeleteMaintId(e.id)} className="text-[#ef4444] text-xs font-bold uppercase tracking-wider font-mono">Delete record</button>
+                            <button onClick={() => setDeleteMaintId(e.id)} className="text-debt text-xs font-bold uppercase tracking-wider font-mono">Delete record</button>
                           </div>
                         </div>
                       )}
@@ -626,8 +644,8 @@ export default function VehiclePage() {
           align="center"
           footer={
             <div className="flex gap-3">
-              <button type="button" onClick={() => setShowSetup(false)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
-              <button type="button" onClick={saveSetup} disabled={setupSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
+              <button type="button" onClick={() => setShowSetup(false)} className="flex-1 py-3 rounded-xl bg-surface-3 text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={saveSetup} disabled={setupSaving} className="flex-1 py-3 rounded-xl bg-amber text-black text-base font-semibold disabled:opacity-50">
                 {setupSaving ? 'Saving...' : 'Save Configuration'}
               </button>
             </div>
@@ -668,8 +686,8 @@ export default function VehiclePage() {
           align="center"
           footer={
             <div className="flex gap-3">
-              <button type="button" onClick={() => setShowAddMaint(false)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
-              <button type="button" onClick={saveAddMaint} disabled={maintSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
+              <button type="button" onClick={() => setShowAddMaint(false)} className="flex-1 py-3 rounded-xl bg-surface-3 text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={saveAddMaint} disabled={maintSaving} className="flex-1 py-3 rounded-xl bg-amber text-black text-base font-semibold disabled:opacity-50">
                 {maintSaving ? 'Saving...' : 'Log Service Record'}
               </button>
             </div>
@@ -714,8 +732,8 @@ export default function VehiclePage() {
           align="center"
           footer={
             <div className="flex gap-3">
-              <button type="button" onClick={() => setEditMaintEntry(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
-              <button type="button" onClick={saveEditMaint} disabled={editMaintSaving} className="flex-1 py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-50">
+              <button type="button" onClick={() => setEditMaintEntry(null)} className="flex-1 py-3 rounded-xl bg-surface-3 text-white text-base font-semibold">Cancel</button>
+              <button type="button" onClick={saveEditMaint} disabled={editMaintSaving} className="flex-1 py-3 rounded-xl bg-amber text-black text-base font-semibold disabled:opacity-50">
                 {editMaintSaving ? 'Saving...' : 'Save Modifications'}
               </button>
             </div>
@@ -742,12 +760,12 @@ export default function VehiclePage() {
           align="sheet"
           footer={
             <div className="flex gap-3">
-              <button type="button" onClick={() => setDeleteFuelId(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Keep</button>
-              <button type="button" onClick={() => deleteFuel(deleteFuelId)} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold">Delete record</button>
+              <button type="button" onClick={() => setDeleteFuelId(null)} className="flex-1 py-3 rounded-xl bg-surface-3 text-white text-base font-semibold">Keep</button>
+              <button type="button" onClick={() => deleteFuel(deleteFuelId)} className="flex-1 py-3 rounded-xl bg-debt text-white text-base font-semibold">Delete record</button>
             </div>
           }
         >
-          <p className="text-center text-sm text-[#888]">This action resets the historical calculations basis</p>
+          <p className="text-center text-sm text-transfer">This action resets the historical calculations basis</p>
         </Modal>
       )}
 
@@ -759,12 +777,12 @@ export default function VehiclePage() {
           align="sheet"
           footer={
             <div className="flex gap-3">
-              <button type="button" onClick={() => setDeleteMaintId(null)} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Keep</button>
-              <button type="button" onClick={() => deleteMaint(deleteMaintId)} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold">Delete record</button>
+              <button type="button" onClick={() => setDeleteMaintId(null)} className="flex-1 py-3 rounded-xl bg-surface-3 text-white text-base font-semibold">Keep</button>
+              <button type="button" onClick={() => deleteMaint(deleteMaintId)} className="flex-1 py-3 rounded-xl bg-debt text-white text-base font-semibold">Delete record</button>
             </div>
           }
         >
-          <p className="text-center text-sm text-[#888]">This permanent change resets your vehicle service timeline</p>
+          <p className="text-center text-sm text-transfer">This permanent change resets your vehicle service timeline</p>
         </Modal>
       )}
     </>
