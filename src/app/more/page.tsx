@@ -2,38 +2,53 @@
 
 import { useRouter } from 'next/navigation';
 import { signOut } from 'next-auth/react';
+import {
+  Briefcase,
+  Calendar,
+  Car,
+  CheckSquare,
+  ChevronRight,
+  CloudSun,
+  CreditCard,
+  Fuel,
+  Heart,
+  House,
+  LineChart,
+  PieChart,
+} from 'lucide-react';
 import PullToRefresh from '@/components/PullToRefresh';
+import { ICON_STROKE } from '@/components/ui/icons';
 
 const GROUPS = [
   {
     label: 'Personal',
     items: [
-      { label: 'Vehicle', href: '/vehicle', icon: '🚗' },
-      { label: 'Fuel log', href: '/vehicle?tab=fuel', icon: '⛽' },
-      { label: 'Home', href: '/home', icon: '🏠' },
-      { label: 'Health', href: '/health', icon: '❤️' },
+      { label: 'Vehicle', href: '/vehicle', icon: Car },
+      { label: 'Fuel log', href: '/vehicle?tab=fuel', icon: Fuel },
+      { label: 'Home', href: '/home', icon: House },
+      { label: 'Health', href: '/health', icon: Heart },
     ],
   },
   {
     label: 'Schedule',
     items: [
-      { label: 'Calendar', href: '/calendar', icon: '📅' },
-      { label: 'Tasks', href: '/tasks', icon: '✅' },
+      { label: 'Calendar', href: '/calendar', icon: Calendar },
+      { label: 'Tasks', href: '/tasks', icon: CheckSquare },
     ],
   },
   {
     label: 'Finance & Assets',
     items: [
-      { label: 'Investments', href: '/investments', icon: '📈' },
-      { label: 'Credit', href: '/finance?tab=credit', icon: '💳' },
-      { label: '401(k)', href: '/retirement', icon: '💼' },
-      { label: 'Equity Optimizer', href: '/real-estate', icon: '📊' },
+      { label: 'Investments', href: '/investments', icon: LineChart },
+      { label: 'Credit', href: '/finance?tab=credit', icon: CreditCard },
+      { label: '401(k)', href: '/retirement', icon: Briefcase },
+      { label: 'Equity Optimizer', href: '/real-estate', icon: PieChart },
     ],
   },
   {
     label: 'Lifestyle',
     items: [
-      { label: 'Weather', href: '/weather', icon: '🌤️' },
+      { label: 'Weather', href: '/weather', icon: CloudSun },
     ],
   },
 ];
@@ -44,65 +59,44 @@ export default function MorePage() {
   return (
     <div className="min-h-screen bg-black">
       <PullToRefresh onRefresh={async () => { window.location.reload(); }}>
-        <div className="px-4 pt-14 pb-24">
+        <div className="page-enter px-4 pb-24 pt-14">
           <div className="mb-5">
-            <h1
-              className="text-2xl font-bold text-white"
-              style={{ fontFamily: 'Syne, system-ui, sans-serif' }}
-            >
-              More
-            </h1>
-            <p className="text-[#555] text-sm mt-0.5">All modules</p>
+            <h1 className="t-title text-white">More</h1>
+            <p className="t-caption mt-0.5 text-muted">All modules</p>
           </div>
-
           <div className="space-y-5">
             {GROUPS.map((group) => (
               <div key={group.label}>
-                <p className="text-[#555] text-xs font-semibold uppercase tracking-wider mb-2 px-1">
-                  {group.label}
-                </p>
-                <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
-                  {group.items.map((mod, i) => (
-                    <div
-                      key={mod.href}
-                      onClick={() => router.push(mod.href)}
-                      className={`flex items-center gap-3.5 px-4 py-3.5 active:bg-[#1a1a1a] transition-colors cursor-pointer ${
-                        i < group.items.length - 1 ? 'border-b border-[#1a1a1a]' : ''
-                      }`}
-                    >
-                      <span className="text-xl w-7 text-center leading-none">{mod.icon}</span>
-                      <span className="text-white text-sm font-medium flex-1">{mod.label}</span>
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="text-[#333]"
+                <p className="t-label mb-2 px-1 text-muted">{group.label}</p>
+                <div className="overflow-hidden rounded-2xl border border-hairline bg-surface-2">
+                  {group.items.map((mod, index) => {
+                    const Icon = mod.icon;
+                    return (
+                      <div
+                        key={mod.href}
+                        onClick={() => router.push(mod.href)}
+                        className={`press flex cursor-pointer items-center gap-3.5 px-4 py-3.5 ${
+                          index < group.items.length - 1 ? 'border-b border-hairline' : ''
+                        }`}
                       >
-                        <path d="M9 18l6-6-6-6" />
-                      </svg>
-                    </div>
-                  ))}
+                        <Icon size={20} strokeWidth={ICON_STROKE} className="text-amber" />
+                        <span className="t-body-sm flex-1 font-medium text-white">{mod.label}</span>
+                        <ChevronRight size={16} strokeWidth={ICON_STROKE} className="text-muted" />
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}
           </div>
-
           <button
             type="button"
             onClick={() => signOut({ callbackUrl: '/' })}
-            className="w-full mt-6 py-3.5 rounded-2xl border border-[#2a1010] text-[#ef4444] text-sm font-medium active:bg-[#1a0808] transition-colors"
+            className="press mt-6 w-full rounded-2xl border border-[#2a1010] py-3.5 text-sm font-medium text-debt"
           >
             Sign Out
           </button>
-
-          <p className="text-center text-xs text-[#333] mt-5">
-            Personal OS
-          </p>
+          <p className="t-micro mt-5 text-center text-muted">Personal OS</p>
         </div>
       </PullToRefresh>
     </div>

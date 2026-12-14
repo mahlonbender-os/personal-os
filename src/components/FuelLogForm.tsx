@@ -131,7 +131,7 @@ export default function FuelLogForm({
       title={title}
       onClose={onClose}
       headerRight={
-        <button type="button" onClick={handleSave} disabled={saving} className="text-base font-semibold text-[#f0a050] disabled:opacity-40">
+        <button type="button" onClick={handleSave} disabled={saving} className="text-base font-semibold text-amber disabled:opacity-40">
           {saving ? 'Saving…' : 'Save'}
         </button>
       }
@@ -159,11 +159,11 @@ export default function FuelLogForm({
           />
           <div className="flex min-w-0 items-center gap-3 border-b border-white/10 px-4 py-3 last:border-b-0">
             <div className="w-28 shrink-0">
-              <span className="text-sm leading-tight text-[#888]">Total ($)</span>
+              <span className="text-sm leading-tight text-transfer">Total ($)</span>
               {autoCalc ? (
-                <p className="text-[10px] text-[#555]">Calculated</p>
+                <p className="text-[11px] text-muted">Calculated</p>
               ) : (
-                <button type="button" onClick={resetAutoCalc} className="text-[10px] font-semibold text-[#f0a050]">
+                <button type="button" onClick={resetAutoCalc} className="text-[11px] font-semibold text-amber">
                   Reset auto-calc
                 </button>
               )}

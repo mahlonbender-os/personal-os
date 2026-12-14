@@ -68,7 +68,7 @@ export default function EditTaskModal({ task, taskListId, onClose, onSaved }: Pr
           type="button"
           onClick={handleSave}
           disabled={saving || !title.trim()}
-          className="w-full py-3 rounded-xl bg-[#f0a050] text-black text-base font-semibold disabled:opacity-40"
+          className="w-full py-3 rounded-xl bg-amber text-black text-base font-semibold disabled:opacity-40"
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
@@ -79,7 +79,7 @@ export default function EditTaskModal({ task, taskListId, onClose, onSaved }: Pr
           <FormRow label="Title" value={title} placeholder="Task title" onChange={setTitle} />
           <FormRow label="Due" type="date" value={due} onChange={setDue} />
           {due ? (
-            <button type="button" onClick={() => setDue('')} className="w-full border-t border-white/10 px-4 py-2 text-left text-xs text-[#ef4444]">
+            <button type="button" onClick={() => setDue('')} className="w-full border-t border-white/10 px-4 py-2 text-left text-xs text-debt">
               Clear due date
             </button>
           ) : null}

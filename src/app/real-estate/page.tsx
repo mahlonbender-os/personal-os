@@ -1,38 +1,40 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Home } from 'lucide-react';
 import PullToRefresh from '@/components/PullToRefresh';
+import { Card } from '@/components/ui/Card';
+import { Bars, Chart, Gauge } from '@/components/ui/Chart';
+import { CountUp } from '@/components/ui/CountUp';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { freshFetch } from '@/lib/freshFetch';
-import { formatEasternMonthDay } from '@/lib/dates';
+import { addCalendarMonths, easternToday, formatEasternMonthDay } from '@/lib/dates';
+import { money } from '@/lib/money';
 
-interface RealEstateData {
+type EquityPoint = { date?: string; homeValue?: number; mortgage?: number; heloc?: number; equity?: number };
+
+type RealEstateData = {
   homeValue: number;
   helocBalance: number;
   primaryMortgage: number;
   lastUpdated: string;
-}
-
-function money(value: number) {
-  return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+  history: EquityPoint[];
+};
 
 function asNumber(value: unknown): number | null {
+  if (value == null || value === '') return null;
   const parsed = parseFloat(String(value));
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function LoadingCards() {
-  return (
-    <div className="space-y-4">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4 animate-pulse space-y-3">
-          <div className="h-3 w-24 bg-[#1a1a1a] rounded" />
-          <div className="h-8 w-40 bg-[#1a1a1a] rounded" />
-          <div className="h-3 bg-[#1a1a1a] rounded w-4/5" />
-        </div>
-      ))}
-    </div>
-  );
+function payoffMonths(balance: number, annualPct: number, payment: number): number | null {
+  if (!(balance > 0) || !(payment > 0)) return null;
+  const monthlyRate = annualPct / 100 / 12;
+  if (!(monthlyRate > 0)) return Math.ceil(balance / payment);
+  if (payment <= balance * monthlyRate) return null;
+  const months = Math.log(payment / (payment - monthlyRate * balance)) / Math.log(1 + monthlyRate);
+  return Number.isFinite(months) && months > 0 ? Math.ceil(months) : null;
 }
 
 export default function RealEstateOptimizationPage() {
@@ -48,23 +50,25 @@ export default function RealEstateOptimizationPage() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setData(null);
-        setError(typeof json.error === 'string' ? json.error : 'Could not load home numbers');
+        setError(typeof json?.error === 'string' ? json.error : 'Could not load home numbers');
         return;
       }
-      const homeValue = asNumber(json.homeValue);
-      const helocBalance = asNumber(json.helocBalance);
-      const primaryMortgage = asNumber(json.primaryMortgage);
+      const homeValue = asNumber(json?.homeValue);
+      const helocBalance = asNumber(json?.helocBalance);
+      const primaryMortgage = asNumber(json?.primaryMortgage);
       if (homeValue === null || helocBalance === null || primaryMortgage === null) {
         setData(null);
-        setError('Home numbers are missing');
+        setError('Home value, mortgage, or HELOC is missing');
         return;
       }
+      const history = Array.isArray(json?.equityHistory) ? json.equityHistory : [];
       setError('');
       setData({
         homeValue,
         helocBalance,
         primaryMortgage,
-        lastUpdated: typeof json.lastUpdated === 'string' ? json.lastUpdated : '',
+        lastUpdated: typeof json?.lastUpdated === 'string' ? json.lastUpdated : '',
+        history,
       });
     } catch (err) {
       console.error('Failed to load real estate', err);
@@ -79,121 +83,173 @@ export default function RealEstateOptimizationPage() {
     getMetrics();
   }, []);
 
-  const homeValue = data?.homeValue ?? 0;
-  const helocBalance = data?.helocBalance ?? 0;
-  const primaryMortgage = data?.primaryMortgage ?? 0;
-  const totalDebt = primaryMortgage + helocBalance;
-  const currentEquity = homeValue - totalDebt;
-  const borrowableEquity = Math.max(0, homeValue * 0.8 - primaryMortgage - helocBalance);
-  const extraAmount = parseFloat(extraPayment);
-  const ratePct = parseFloat(helocRate);
-  const extra = Number.isFinite(extraAmount) ? Math.max(extraAmount, 0) : 0;
-  const rate = Number.isFinite(ratePct) ? ratePct : 0;
-  const applied = Math.min(extra, Math.max(helocBalance, 0));
-  const monthlyInterestSaved = helocBalance > 0 ? applied * (rate / 100) / 12 : 0;
+  const extra = Math.max(parseFloat(extraPayment) || 0, 0);
+  const rate = parseFloat(helocRate);
+  const rateOk = Number.isFinite(rate) ? rate : 0;
+  const projection = useMemo(() => {
+    if (!data) return null;
+    return payoffMonths(data.helocBalance, rateOk, extra);
+  }, [data, rateOk, extra]);
+
+  const payoffDate = projection != null ? formatEasternMonthDay(addCalendarMonths(easternToday(), projection)) : '';
+  const applied = data ? Math.min(extra, Math.max(data.helocBalance, 0)) : 0;
+  const monthlyInterestSaved = data && data.helocBalance > 0 ? applied * (rateOk / 100) / 12 : 0;
   const yearlyInterestSaved = monthlyInterestSaved * 12;
-  const debtPct = homeValue > 0 ? (totalDebt / homeValue) * 100 : null;
-  const equityPct = homeValue > 0 ? (currentEquity / homeValue) * 100 : null;
-  const mortgageWidth = homeValue > 0 ? Math.min(100, (primaryMortgage / homeValue) * 100) : 0;
-  const helocWidth = homeValue > 0 ? Math.min(100 - mortgageWidth, (helocBalance / homeValue) * 100) : 0;
-  const updatedLabel = data?.lastUpdated ? formatEasternMonthDay(data.lastUpdated) : '';
+
+  const equityPoints = (data?.history || [])
+    .map((point) => ({
+      date: String(point?.date || '').slice(0, 10),
+      value: parseFloat(String(point?.equity ?? '')),
+    }))
+    .filter((point) => /^\d{4}-\d{2}-\d{2}$/.test(point.date) && Number.isFinite(point.value));
+
+  const homeValue = data?.homeValue ?? 0;
+  const mortgage = data?.primaryMortgage ?? 0;
+  const heloc = data?.helocBalance ?? 0;
+  const equity = homeValue - mortgage - heloc;
+  const availableAt80 = Math.max(0, homeValue * 0.8 - mortgage - heloc);
+  const ltv = homeValue > 0 ? ((mortgage + heloc) / homeValue) * 100 : null;
 
   return (
-    <div className="min-h-screen bg-black text-white pb-24">
-      <div className="sticky top-0 z-40 bg-black border-b border-[#1a1a1a] px-4 pt-14 pb-3">
-        <h1 className="text-xl font-bold text-white" style={{ fontFamily: 'Syne, system-ui, sans-serif' }}>
-          Equity Optimizer
-        </h1>
-        <p className="text-[11px] text-[#555] mt-0.5">
-          {updatedLabel ? `As of ${updatedLabel}` : 'Home value and loans'}
+    <div className="min-h-screen bg-black pb-24 text-white">
+      <div className="sticky top-0 z-40 border-b border-hairline bg-black px-4 pb-3 pt-14">
+        <h1 className="t-title text-white">Equity Optimizer</h1>
+        <p className="t-caption text-muted">
+          {data?.lastUpdated ? `As of ${formatEasternMonthDay(data.lastUpdated)}` : 'Home value and loans'}
         </p>
       </div>
-
       <PullToRefresh onRefresh={async () => { await getMetrics(true); }}>
-        <div className="px-4 pt-4 space-y-4 max-w-md mx-auto">
+        <div className="page-enter mx-auto max-w-md space-y-4 px-4 pt-4">
           {loading ? (
-            <LoadingCards />
-          ) : error || !data ? (
-            <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl px-4 py-8 text-center">
-              <p className="text-sm text-[#888]">Couldn&apos;t load home numbers</p>
-              <p className="text-[11px] text-[#555] mt-1">Pull down to try again.</p>
+            <div className="space-y-3">
+              <Skeleton className="h-40 w-full rounded-2xl" />
+              <Skeleton className="h-28 w-full rounded-2xl" />
+              <Skeleton className="h-36 w-full rounded-2xl" />
             </div>
+          ) : error || !data ? (
+            <Card>
+              <EmptyState icon={Home} sentence={error || 'Home numbers are missing.'} />
+            </Card>
           ) : (
             <>
-              <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-                <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Home value</p>
-                <p className="text-3xl font-bold font-mono text-white mt-1">{money(homeValue)}</p>
-                <p className="text-[11px] text-[#555] mt-1">From your finance sheet</p>
-                <div className="h-px bg-[#1a1a1a] my-3" />
-                <div className="grid grid-cols-2 gap-2">
+              <Card hero className="p-4">
+                <p className="t-label text-muted">Equity</p>
+                <p className="t-num-hero mt-2 text-white">
+                  <CountUp value={equity} format={money} />
+                </p>
+                <p className="t-micro mt-1 text-muted">Home value minus mortgage minus HELOC</p>
+                <div className="mt-4 border-t border-hairline pt-3">
+                  <p className="t-label text-muted">Available at 80%</p>
+                  <p className="mt-1 font-mono text-lg font-bold text-amber">{money(availableAt80)}</p>
+                </div>
+                <div className="mt-4 grid grid-cols-3 gap-2">
                   <div>
-                    <p className="text-[10px] text-[#555] uppercase tracking-wider">Mortgage</p>
-                    <p className="text-sm font-semibold font-mono text-white mt-0.5">{money(primaryMortgage)}</p>
+                    <p className="t-micro text-muted">Home</p>
+                    <p className="font-mono text-[13px] text-white">{money(homeValue)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-[#555] uppercase tracking-wider">HELOC</p>
-                    <p className="text-sm font-semibold font-mono text-[#ef4444] mt-0.5">{money(helocBalance)}</p>
+                    <p className="t-micro text-muted">Mortgage</p>
+                    <p className="font-mono text-[13px] text-debt">{money(mortgage)}</p>
+                  </div>
+                  <div>
+                    <p className="t-micro text-muted">HELOC</p>
+                    <p className="font-mono text-[13px] text-debt">{money(heloc)}</p>
                   </div>
                 </div>
-              </div>
+              </Card>
 
-              <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4 space-y-3">
-                <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Equity</p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-[11px] text-[#555]">Home equity</p>
-                    <p className="text-xl font-bold font-mono text-[#22c55e] mt-0.5">{money(currentEquity)}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-[#555]">Available at 80%</p>
-                    <p className="text-xl font-bold font-mono text-[#f0a050] mt-0.5">{money(borrowableEquity)}</p>
-                  </div>
+              <Card className="p-4">
+                <p className="t-label mb-3 text-muted">Home value split</p>
+                <Bars
+                  groups={[{
+                    label: 'Now',
+                    bars: [
+                      { value: homeValue, color: 'var(--amber)' },
+                      { value: mortgage, color: 'var(--red)' },
+                      { value: heloc, color: 'rgba(239,68,68,0.55)' },
+                    ],
+                  }]}
+                  formatValue={money}
+                />
+                <div className="mt-3 h-3 overflow-hidden rounded-full bg-white/5 flex">
+                  <div className="h-full bg-amber" style={{ width: `${homeValue > 0 ? (Math.max(equity, 0) / homeValue) * 100 : 0}%` }} />
+                  <div className="h-full bg-debt" style={{ width: `${homeValue > 0 ? (mortgage / homeValue) * 100 : 0}%` }} />
+                  <div className="h-full bg-debt/60" style={{ width: `${homeValue > 0 ? (heloc / homeValue) * 100 : 0}%` }} />
                 </div>
-                <div className="w-full h-3 bg-[#1a1a1a] rounded-full overflow-hidden flex">
-                  <div className="bg-[#ef4444] h-full" style={{ width: `${mortgageWidth}%` }} />
-                  <div className="bg-[#ef4444]/60 h-full" style={{ width: `${helocWidth}%` }} />
-                  <div className="bg-[#22c55e] h-full flex-1" />
+                <div className="mt-2 flex justify-between t-micro text-muted">
+                  <span>Equity</span>
+                  <span>Mortgage</span>
+                  <span>HELOC</span>
                 </div>
-                <div className="flex justify-between text-[10px] font-mono text-[#555]">
-                  <span>Debt {debtPct === null ? '—' : `${debtPct.toFixed(0)}%`}</span>
-                  <span>Equity {equityPct === null ? '—' : `${equityPct.toFixed(0)}%`}</span>
-                </div>
-              </div>
+              </Card>
 
-              <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4 space-y-4">
-                <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">HELOC paydown</p>
-                <div>
-                  <label className="block text-xs text-[#888] mb-1">HELOC rate (%)</label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    value={helocRate}
-                    onChange={(e) => setHelocRate(e.target.value)}
-                    className="w-full bg-black border border-[#1a1a1a] rounded-lg p-2 font-mono text-base text-white focus:outline-none focus:border-[#f0a050]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#888] mb-1">Extra payment ($)</label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    value={extraPayment}
-                    onChange={(e) => setExtraPayment(e.target.value)}
-                    className="w-full bg-black border border-[#1a1a1a] rounded-lg p-2 font-mono text-base text-white focus:outline-none focus:border-[#f0a050]"
-                  />
-                </div>
-                <div className="bg-black/50 border border-[#1a1a1a] rounded-lg p-3 space-y-2">
-                  <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Interest saved</p>
-                  <div className="flex justify-between items-center gap-3">
-                    <span className="text-xs text-[#888]">Each month</span>
-                    <span className="font-mono text-sm font-bold text-[#22c55e]">{money(monthlyInterestSaved)}</span>
+              <Card className="p-4">
+                <p className="t-label mb-2 text-muted">Equity over time</p>
+                {equityPoints.length === 0 ? (
+                  <EmptyState icon={Home} sentence="No equity history in the daily balances yet." />
+                ) : (
+                  <Chart points={equityPoints} formatValue={money} ariaLabel="Equity over time" />
+                )}
+              </Card>
+
+              <Card className="p-4">
+                <Gauge
+                  value={ltv}
+                  label="Loan to value"
+                  caption={ltv == null ? 'Home value is missing' : 'Mortgage plus HELOC, divided by home value'}
+                  color={ltv != null && ltv > 80 ? 'var(--red)' : 'var(--amber)'}
+                />
+              </Card>
+
+              <div className="grid grid-cols-1 gap-3">
+                <Card className="space-y-4 p-4">
+                  <p className="t-label text-muted">Interest shield</p>
+                  <div>
+                    <label className="t-caption mb-1 block text-secondary">HELOC rate (%)</label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="0.01"
+                      value={helocRate}
+                      onChange={(event) => setHelocRate(event.target.value)}
+                      className="w-full rounded-lg border border-hairline bg-black p-2 font-mono text-white focus:border-amber focus:outline-none"
+                    />
                   </div>
-                  <div className="flex justify-between items-center gap-3">
-                    <span className="text-xs text-[#888]">Each year</span>
-                    <span className="font-mono text-sm font-bold text-[#22c55e]">{money(yearlyInterestSaved)}</span>
+                  <div>
+                    <label className="t-caption mb-1 block text-secondary">Extra payment ($)</label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      value={extraPayment}
+                      onChange={(event) => setExtraPayment(event.target.value)}
+                      className="w-full rounded-lg border border-hairline bg-black p-2 font-mono text-white focus:border-amber focus:outline-none"
+                    />
                   </div>
-                </div>
+                  <div className="space-y-2 rounded-xl border border-hairline bg-black/40 p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="t-caption text-secondary">Each month</span>
+                      <span className="font-mono text-[15px] text-money">{money(monthlyInterestSaved)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="t-caption text-secondary">Each year</span>
+                      <span className="font-mono text-[15px] text-money">{money(yearlyInterestSaved)}</span>
+                    </div>
+                  </div>
+                </Card>
+
+                <Card className="p-4">
+                  <p className="t-label text-muted">HELOC payoff</p>
+                  {heloc <= 0 ? (
+                    <p className="t-body-sm mt-3 text-secondary">The HELOC balance is already zero.</p>
+                  ) : projection == null ? (
+                    <p className="t-body-sm mt-3 text-secondary">This extra payment does not cover monthly interest, so there is no payoff date.</p>
+                  ) : (
+                    <>
+                      <p className="t-num-card mt-2 text-white">{payoffDate}</p>
+                      <p className="t-micro mt-1 text-muted">{projection} months at this extra payment</p>
+                    </>
+                  )}
+                </Card>
               </div>
             </>
           )}

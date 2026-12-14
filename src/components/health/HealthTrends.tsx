@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import TrendLine from '@/components/TrendLine';
+import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { Activity } from 'lucide-react';
 import { freshFetch } from '@/lib/freshFetch';
 import {
   formatMetricValue,
@@ -67,7 +71,7 @@ function MetricCard({
   const pct = comparison.previous != null && comparison.previous !== 0 && delta != null
     ? (delta / comparison.previous) * 100
     : null;
-  const tone = delta == null || delta === 0 ? '#555' : delta > 0 ? '#22c55e' : '#ef4444';
+  const tone = delta == null || delta === 0 ? 'var(--text-muted)' : delta > 0 ? 'var(--green)' : 'var(--red)';
   const signed = delta == null
     ? ''
     : `${delta > 0 ? '+' : delta < 0 ? '-' : ''}${formatMetricValue(Math.abs(delta), metric.decimals)}`;
@@ -76,13 +80,13 @@ function MetricCard({
     : `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct).toFixed(1)}%`;
 
   return (
-    <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-      <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">{metric.label}</p>
+    <Card className="p-4">
+      <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">{metric.label}</p>
       <p className="text-xl font-mono font-bold mt-1" style={{ color: metric.color }}>
         {formatMetricValue(comparison.current, metric.decimals)}
-        {metric.unit ? <span className="text-xs text-[#555] font-sans font-normal"> {metric.unit}</span> : null}
+        {metric.unit ? <span className="text-xs text-muted font-sans font-normal"> {metric.unit}</span> : null}
       </p>
-      <p className="text-[10px] text-[#444] mt-0.5">Daily average</p>
+      <p className="text-[11px] text-muted mt-0.5">Daily average</p>
       <p className="text-[11px] font-mono mt-1" style={{ color: tone }}>
         {delta == null
           ? 'No earlier period'
@@ -98,9 +102,9 @@ function MetricCard({
         />
       </div>
       {comparison.samples > 0 && (payload.range === '1Y' ? comparison.samples < 40 : comparison.samples < 15) && (
-        <p className="text-[10px] text-[#444] mt-2">{comparison.samples} readings in this range</p>
+        <p className="text-[11px] text-muted mt-2">{comparison.samples} readings in this range</p>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -164,15 +168,15 @@ export default function HealthTrends({ refreshKey }: { refreshKey: number }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[10px] font-semibold text-[#555] uppercase tracking-wider">Range</p>
+        <p className="text-[12px] font-semibold text-muted uppercase tracking-wider">Range</p>
         <div className="flex gap-1">
           {HEALTH_RANGES.map((item) => (
             <button
               key={item}
               type="button"
               onClick={() => setRange(item)}
-              className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-semibold transition-colors ${
-                range === item ? 'bg-[#f0a050] text-black' : 'bg-[#1a1a1a] text-[#555]'
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors ${
+                range === item ? 'bg-amber text-black' : 'bg-surface-3 text-muted'
               }`}
             >
               {item}
@@ -182,25 +186,20 @@ export default function HealthTrends({ refreshKey }: { refreshKey: number }) {
       </div>
 
       {payload?.grain === 'week' && (
-        <p className="text-[10px] text-[#555]">Each point is a weekly average.</p>
+        <p className="text-[11px] text-muted">Each point is a weekly average.</p>
       )}
 
       {loading && !payload ? (
-        <div className="flex justify-center pt-10">
-          <div className="w-5 h-5 border-2 border-[#f0a050] border-t-transparent rounded-full animate-spin" />
+        <div className="space-y-3">
+          <Skeleton className="h-36 w-full rounded-2xl" />
+          <Skeleton className="h-36 w-full rounded-2xl" />
         </div>
       ) : problem === 'unauthorized' ? (
-        <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-6 text-center text-[#555] text-sm">
-          Sign in to see trends.
-        </div>
+        <Card><EmptyState icon={Activity} sentence="Sign in to see trends." /></Card>
       ) : problem === 'error' && !payload ? (
-        <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-6 text-center text-[#555] text-sm">
-          Couldn&apos;t load trends.
-        </div>
+        <Card><EmptyState icon={Activity} sentence="Couldn't load trends." /></Card>
       ) : visible.length === 0 ? (
-        <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-6 text-center text-[#555] text-sm">
-          No health history in this range.
-        </div>
+        <Card><EmptyState icon={Activity} sentence="No health history in this range." /></Card>
       ) : (
         visible.map((metric) => (
           <MetricCard key={metric.key} metric={metric} payload={payload as HealthTrendsPayload} />

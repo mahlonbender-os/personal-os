@@ -97,12 +97,12 @@ export default function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex w-full max-w-lg min-h-0 flex-col overflow-hidden rounded-2xl border border-[#1a1a1a] bg-[#1c1c1e]"
+        className="flex w-full max-w-lg min-h-0 flex-col overflow-hidden rounded-2xl border border-hairline bg-[#1c1c1e]"
         style={{ maxHeight: dialogMaxHeight, maxWidth: 'min(32rem, 100%)' }}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#1c1c1e] px-5 py-4">
-          <button type="button" onClick={onClose} className="shrink-0 text-base text-[#f0a050]">
+          <button type="button" onClick={onClose} className="shrink-0 text-base text-amber">
             Cancel
           </button>
           <h2 className="min-w-0 flex-1 truncate text-center text-base font-semibold text-white">{title}</h2>
@@ -113,7 +113,7 @@ export default function Modal({
         </div>
         {footer ? (
           <div
-            className="shrink-0 border-t border-[#1a1a1a] bg-[#1c1c1e] px-4 pt-3"
+            className="shrink-0 border-t border-hairline bg-[#1c1c1e] px-4 pt-3"
             style={{ paddingBottom: footerPadBottom }}
           >
             {footer}

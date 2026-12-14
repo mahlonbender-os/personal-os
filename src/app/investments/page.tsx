@@ -65,7 +65,7 @@ const fmt = (n: number) =>
 const fmtShares = (n: number) => n.toFixed(3);
 
 function gainColor(v: number) {
-  return v >= 0 ? '#22c55e' : '#ef4444';
+  return v >= 0 ? 'var(--green)' : 'var(--red)';
 }
 
 function formatEasternDate(iso: string | null | undefined): string {
@@ -95,7 +95,7 @@ function isCachedInvestmentData(value: unknown): value is InvestmentData {
 function Spinner() {
   return (
     <div className="flex items-center justify-center pt-20">
-      <div className="w-5 h-5 border-2 border-[#f0a050] border-t-transparent rounded-full animate-spin" />
+      <div className="w-5 h-5 border-2 border-amber border-t-transparent rounded-full animate-spin" />
     </div>
   );
 }
@@ -105,7 +105,7 @@ function Spinner() {
 function PortfolioChart({ points, range }: { points: HistoryPoint[]; range: string }) {
   if (!points || points.length < 2) {
     return (
-      <div className="flex items-center justify-center h-20 text-[#666] text-xs font-mono">
+      <div className="flex items-center justify-center h-20 text-muted text-xs font-mono">
         No history available
       </div>
     );
@@ -121,14 +121,14 @@ function PortfolioChart({ points, range }: { points: HistoryPoint[]; range: stri
 
   if (filtered.length < 2) {
     return (
-      <div className="flex items-center justify-center h-20 text-[#666] text-xs font-mono">
+      <div className="flex items-center justify-center h-20 text-muted text-xs font-mono">
         Not enough data for {range}
       </div>
     );
   }
 
-  const W = 340, H = 110;
-  const PL = 48, PR = 8, PT = 6, PB = 18;
+  const W = 340, H = 128;
+  const PL = 92, PR = 8, PT = 8, PB = 18;
   const plotW = W - PL - PR;
   const plotH = H - PT - PB;
 
@@ -151,7 +151,7 @@ function PortfolioChart({ points, range }: { points: HistoryPoint[]; range: stri
   const first = filtered[0].value;
   const last = filtered[filtered.length - 1].value;
   const isUp = last >= first;
-  const tc = isUp ? '#22c55e' : '#ef4444';
+  const tc = isUp ? 'var(--green)' : 'var(--red)';
   const changePct = ((last - first) / first) * 100;
   const changeAbs = last - first;
 
@@ -176,7 +176,7 @@ function PortfolioChart({ points, range }: { points: HistoryPoint[]; range: stri
         <span className="font-mono text-xs" style={{ color: tc }}>
           ({isUp ? '+' : ''}{changePct.toFixed(2)}%)
         </span>
-        <span className="text-[#555] text-[10px]">this {range}</span>
+        <span className="text-muted text-[11px]">this {range}</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: `${H}px` }}>
         <defs>
@@ -186,20 +186,20 @@ function PortfolioChart({ points, range }: { points: HistoryPoint[]; range: stri
           </linearGradient>
         </defs>
         {yTicks.map((v, i) => (
-          <line key={i} x1={PL} y1={yS(v).toFixed(1)} x2={W - PR} y2={yS(v).toFixed(1)} stroke="#222" strokeWidth="1" />
+          <line key={i} x1={PL} y1={yS(v).toFixed(1)} x2={W - PR} y2={yS(v).toFixed(1)} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
         ))}
         {yTicks.map((v, i) => (
-          <text key={i} x={PL - 3} y={(yS(v) + 4).toFixed(1)} textAnchor="end" fill="#555" fontSize="7" fontFamily="monospace">
-            {v >= 1000 ? `$${(v / 1000).toFixed(1)}k` : `$${v.toFixed(0)}`}
+          <text key={i} x={PL - 4} y={(yS(v) + 4).toFixed(1)} textAnchor="end" fill="var(--text-muted)" fontSize="11" fontFamily="var(--font-plex), monospace">
+            {fmt(v)}
           </text>
         ))}
         <polygon points={area} fill="url(#areaGrad)" />
         <polyline points={pts} fill="none" stroke={tc} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx={lastX.toFixed(1)} cy={lastY.toFixed(1)} r="2.5" fill={tc} />
-        <text x={PL} y={H - 3} textAnchor="start" fill="#555" fontSize="7" fontFamily="monospace">
+        <text x={PL} y={H - 2} textAnchor="start" fill="var(--text-muted)" fontSize="11" fontFamily="var(--font-plex), monospace">
           {fmtXDate(filtered[0].date)}
         </text>
-        <text x={W - PR} y={H - 3} textAnchor="end" fill="#555" fontSize="7" fontFamily="monospace">
+        <text x={W - PR} y={H - 2} textAnchor="end" fill="var(--text-muted)" fontSize="11" fontFamily="var(--font-plex), monospace">
           {fmtXDate(filtered[filtered.length - 1].date)}
         </text>
       </svg>
@@ -302,19 +302,19 @@ export default function InvestmentsPage() {
 
   return (
     <div className="min-h-screen bg-black text-white pb-24">
-      <div className="sticky top-0 z-30 bg-black border-b border-[#1a1a1a]">
+      <div className="sticky top-0 z-30 bg-black border-b border-hairline">
         <div className="flex items-center justify-between px-4 pt-14 pb-3">
           <div>
             <h1 className="text-xl font-bold text-white" style={{ fontFamily: 'Syne, sans-serif' }}>
               Investments
             </h1>
             {refreshing ? (
-              <p className="flex items-center gap-1.5 text-[10px] text-[#f0a050] mt-0.5">
-                <span className="w-2.5 h-2.5 border-2 border-[#f0a050] border-t-transparent rounded-full animate-spin" />
+              <p className="flex items-center gap-1.5 text-[11px] text-amber mt-0.5">
+                <span className="w-2.5 h-2.5 border-2 border-amber border-t-transparent rounded-full animate-spin" />
                 Refreshing…
               </p>
             ) : (
-              <p className="text-[10px] text-[#555] mt-0.5">Live Portfolio Tracker</p>
+              <p className="text-[11px] text-muted mt-0.5">Live Portfolio Tracker</p>
             )}
           </div>
           <button
@@ -323,7 +323,7 @@ export default function InvestmentsPage() {
               if (navigator.vibrate) navigator.vibrate(8);
               if (!refreshing) triggerRefresh();
             }}
-            className="text-sm font-semibold text-[#f0a050] active:opacity-70 transition-opacity px-2 py-1"
+            className="text-sm font-semibold text-amber active:opacity-70 transition-opacity px-2 py-1"
           >
             {refreshing ? 'Refreshing…' : 'Refresh'}
           </button>
@@ -335,9 +335,9 @@ export default function InvestmentsPage() {
           {loading && !data ? <Spinner /> : (
             <div className="px-4 pt-4 space-y-3">
                 <>
-                  <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-5 text-center">
-                    <div className="text-[#888] text-xs font-semibold uppercase tracking-wider mb-1">Total Portfolio</div>
-                    <div className="text-3xl font-mono font-bold text-[#22c55e]">{fmt(data?.totalPortfolioValue || 0)}</div>
+                  <div className="bg-surface-2 border border-hairline rounded-2xl p-5 text-center">
+                    <div className="text-transfer text-xs font-semibold uppercase tracking-wider mb-1">Total Portfolio</div>
+                    <div className="text-3xl font-mono font-bold text-money">{fmt(data?.totalPortfolioValue || 0)}</div>
                     {data?.totalDailyGainLoss !== undefined && data.totalDailyGainLoss !== 0 && (
                       <div className="flex items-center justify-center gap-1 mt-1">
                         <span className="font-mono text-xs" style={{ color: gainColor(data.totalDailyGainLoss) }}>
@@ -346,19 +346,19 @@ export default function InvestmentsPage() {
                       </div>
                     )}
                     {data?.lastUpdated && (
-                      <div className="text-[#444] text-[10px] font-mono mt-1">
+                      <div className="text-muted text-[11px] font-mono mt-1">
                         Updated {new Date(data.lastUpdated).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
                       </div>
                     )}
                   </div>
 
-                  <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
+                  <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
                     <div className="flex justify-between items-center mb-3">
                       <span className="text-xs font-semibold text-white">Position Growth</span>
                       <div className="flex gap-1">
                         {RANGES.map(r => (
                           <button key={r} onClick={() => setHistoryRange(r)}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-semibold transition-colors ${historyRange === r ? 'bg-[#f0a050] text-black' : 'bg-[#1a1a1a] text-[#555]'}`}>
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors ${historyRange === r ? 'bg-amber text-black' : 'bg-surface-3 text-muted'}`}>
                             {r}
                           </button>
                         ))}
@@ -370,12 +370,12 @@ export default function InvestmentsPage() {
                   {(data?.quotes || []).length > 0 && (
                     <div className="grid grid-cols-2 gap-3">
                       {(data?.quotes || []).map(t => (
-                        <div key={t.symbol} className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4">
-                          <div className="text-[#f0a050] text-xs font-mono font-bold">{t.symbol}</div>
-                          <div className="text-[#555] text-[10px] mb-1.5">{t.source === 'avg_cost' ? 'Avg cost' : 'Live quote'}</div>
+                        <div key={t.symbol} className="bg-surface-2 border border-hairline rounded-2xl p-4">
+                          <div className="text-amber text-xs font-mono font-bold">{t.symbol}</div>
+                          <div className="text-muted text-[11px] mb-1.5">{t.source === 'avg_cost' ? 'Avg cost' : 'Live quote'}</div>
                           <div className="text-white font-mono font-bold text-sm">{fmt(t.price || 0)}</div>
                           {t.source === 'quote' && t.change !== 0 && (
-                            <div className="font-mono text-[10px] mt-0.5" style={{ color: gainColor(t.change) }}>
+                            <div className="font-mono text-[11px] mt-0.5" style={{ color: gainColor(t.change) }}>
                               {t.change >= 0 ? '+' : ''}{t.change.toFixed(2)} ({t.changePct >= 0 ? '+' : ''}{t.changePct.toFixed(2)}%)
                             </div>
                           )}
@@ -386,11 +386,11 @@ export default function InvestmentsPage() {
 
                   {hasHoldings && (
                     <div className="flex items-center justify-between px-1 pt-1">
-                      <span className="text-[#555] text-xs font-semibold uppercase tracking-wider">Holdings</span>
-                      <div className="flex bg-[#1a1a1a] rounded-full p-0.5">
+                      <span className="text-muted text-xs font-semibold uppercase tracking-wider">Holdings</span>
+                      <div className="flex bg-surface-3 rounded-full p-0.5">
                         {['Overall', 'Today'].map(label => (
                           <button key={label} onClick={() => setShowDaily(label === 'Today')}
-                            className={`px-3 py-1 rounded-full text-[10px] font-semibold transition-all ${(label === 'Today') === showDaily ? 'bg-[#f0a050] text-black' : 'text-[#555]'}`}>
+                            className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${(label === 'Today') === showDaily ? 'bg-amber text-black' : 'text-muted'}`}>
                             {label}
                           </button>
                         ))}
@@ -399,19 +399,19 @@ export default function InvestmentsPage() {
                   )}
 
                   {(data?.accounts || []).map((acc, i) => (
-                    <div key={i} className="bg-[#111] border border-[#1a1a1a] rounded-2xl p-4 space-y-3">
-                      <div className="flex justify-between items-center pb-2 border-b border-[#1a1a1a]">
+                    <div key={i} className="bg-surface-2 border border-hairline rounded-2xl p-4 space-y-3">
+                      <div className="flex justify-between items-center pb-2 border-b border-hairline">
                         <span className="text-sm font-bold">{acc.name}</span>
-                        <span className="font-mono font-bold text-[#22c55e]">{fmt(acc.totalValue)}</span>
+                        <span className="font-mono font-bold text-money">{fmt(acc.totalValue)}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
-                        <div className="bg-black/40 border border-[#1a1a1a] rounded-xl p-3">
-                          <div className="text-[#555] text-[10px] uppercase mb-1">Uninvested Cash</div>
+                        <div className="bg-black/40 border border-hairline rounded-xl p-3">
+                          <div className="text-muted text-[12px] uppercase mb-1">Uninvested Cash</div>
                           <div className="font-mono text-white text-sm font-bold">{acc.uninvestedCash < 0 ? '-' : ''}{fmt(acc.uninvestedCash)}</div>
-                          <div className="text-[#444] text-[10px] font-mono mt-1">as of {formatEasternDate(acc.cashUpdatedAt)}</div>
+                          <div className="text-muted text-[11px] font-mono mt-1">as of {formatEasternDate(acc.cashUpdatedAt)}</div>
                         </div>
-                        <div className="bg-black/40 border border-[#1a1a1a] rounded-xl p-3">
-                          <div className="text-[#555] text-[10px] uppercase mb-1">Market Value</div>
+                        <div className="bg-black/40 border border-hairline rounded-xl p-3">
+                          <div className="text-muted text-[12px] uppercase mb-1">Market Value</div>
                           <div className="font-mono text-white text-sm font-bold">{fmt(acc.stockValue)}</div>
                         </div>
                       </div>
@@ -423,16 +423,16 @@ export default function InvestmentsPage() {
                             return (
                               <div key={j} className="flex justify-between items-center bg-black/20 border border-[#151515] rounded-xl p-3">
                                 <div>
-                                  <div className="text-[#f0a050] text-xs font-mono font-bold">{h.symbol}</div>
-                                  <div className="text-[#555] text-[10px] font-mono">{fmtShares(h.shares)} shares</div>
-                                  <div className="text-[#555] text-[10px] font-mono">avg {fmt(h.avgCost)}{h.priceSource === 'avg_cost' ? ' · price unavailable' : ''}</div>
+                                  <div className="text-amber text-xs font-mono font-bold">{h.symbol}</div>
+                                  <div className="text-muted text-[11px] font-mono">{fmtShares(h.shares)} shares</div>
+                                  <div className="text-muted text-[11px] font-mono">avg {fmt(h.avgCost)}{h.priceSource === 'avg_cost' ? ' · price unavailable' : ''}</div>
                                 </div>
                                 <div className="text-right">
                                   <div className="font-mono font-bold text-sm">{fmt(h.marketValue)}</div>
                                   <div className="font-mono text-xs" style={{ color: gainColor(gl) }}>
                                     {gl >= 0 ? '+' : '-'}{fmt(Math.abs(gl))}
                                   </div>
-                                  <div className="font-mono text-[10px]" style={{ color: gainColor(glPct) }}>
+                                  <div className="font-mono text-[11px]" style={{ color: gainColor(glPct) }}>
                                     {glPct >= 0 ? '+' : ''}{(glPct ?? 0).toFixed(2)}%
                                   </div>
                                 </div>
@@ -441,7 +441,7 @@ export default function InvestmentsPage() {
                           })}
                         </div>
                       ) : (
-                        <div className="text-[#555] text-xs font-mono text-center py-2">No positions</div>
+                        <div className="text-muted text-xs font-mono text-center py-2">No positions</div>
                       )}
                     </div>
                   ))}

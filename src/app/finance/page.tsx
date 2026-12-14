@@ -3,12 +3,17 @@
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { Search } from 'lucide-react';
+import { ICON_STROKE } from '@/components/ui/icons';
 import PullToRefresh from '@/components/PullToRefresh';
 import Modal from '@/components/Modal';
 import { FormError, FormSection } from '@/components/form/FormSection';
 import { FormRow } from '@/components/form/FormRow';
 import HELOCInterestShield from '@/components/finance/HELOCInterestShield';
-import { MonthlyFlowTrend, NetWorthTrend, type FlowMonth, type NetWorthPoint } from '@/components/finance/NetWorthTrend';
+import { NetWorthTrend } from '@/components/finance/NetWorthTrend';
+import FinanceOverview from '@/components/finance/FinanceOverview';
+import { Card as UiCard } from '@/components/ui/Card';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { clearStoragePrefix, freshFetch } from '@/lib/freshFetch';
 import { formatEasternMonthDay } from '@/lib/dates';
 
@@ -118,7 +123,7 @@ interface SavingsGoal {
   is_complete: boolean;
 }
 
-type Tab = 'overview' | 'budget' | 'transactions' | 'bills' | 'networth' | 'credit' | 'heloc';
+type Tab = 'overview' | 'budget' | 'transactions' | 'bills' | 'networth' | 'credit' | 'heloc' | 'subscriptions';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -127,9 +132,9 @@ const CACHE_VERSION = 'v11';
 const CATEGORY_COLORS: Record<string, string> = {
   'Knox 🐾': '#f59e0b',
   Housing: '#6366f1',
-  'Dining Out': '#ef4444',
+  'Dining Out': 'var(--red)',
   Transportation: '#3b82f6',
-  Groceries: '#22c55e',
+  Groceries: 'var(--green)',
   Electric: '#eab308',
   Internet: '#8b5cf6',
   Phone: '#06b6d4',
@@ -141,7 +146,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   Subscriptions: '#a855f7',
   Personal: '#ec4899',
   Entertainment: '#14b8a6',
-  Income: '#22c55e',
+  Income: 'var(--green)',
   Bree: '#f43f5e',
   HSA: '#06b6d4',
   'Roth IRA': '#8b5cf6',
@@ -172,16 +177,7 @@ function fmt(n: number) {
     currency: 'USD',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value);
-}
-
-function fmtSigned(n: number) {
-  const value = Number(n);
-  if (!Number.isFinite(value)) return '—';
-  const body = fmt(Math.abs(value));
-  if (value > 0) return `+${body}`;
-  if (value < 0) return `-${body}`;
-  return body;
+  }).format(Math.abs(value));
 }
 
 function fmtDate(s: string) {
@@ -238,41 +234,15 @@ function cycleLabel(cycle: string): string {
 function txColor(tx: { category?: string; amount?: number; type?: string }): string {
   const type = (tx.type || '').toLowerCase();
   const category = tx.category || '';
-  if (type.includes('transfer') || category === 'Transfer') return 'text-[#888]';
+  if (type.includes('transfer') || category === 'Transfer') return 'text-transfer';
   const amount = typeof tx.amount === 'number' ? tx.amount : 0;
-  if (amount > 0 || INCOME_CATEGORIES.includes(category)) return 'text-[#22c55e]';
-  if (amount < 0) return 'text-[#ef4444]';
-  return 'text-[#888]';
+  if (amount > 0 || INCOME_CATEGORIES.includes(category)) return 'text-money';
+  if (amount < 0) return 'text-debt';
+  return 'text-transfer';
 }
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
-}
-
-function readOverviewCache() {
-  try {
-    const raw = localStorage.getItem(`finance_overview_${CACHE_VERSION}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (parsed.cf != null && (!isFiniteNumber(parsed.cf.income) || !isFiniteNumber(parsed.cf.expenses) || !isFiniteNumber(parsed.cf.net))) return null;
-    if (parsed.nw != null && (!isFiniteNumber(parsed.nw.netWorth) || !isFiniteNumber(parsed.nw.totalAssets) || !isFiniteNumber(parsed.nw.totalLiabilities) || !isFiniteNumber(parsed.nw.mahlonNetWorth))) return null;
-    if (!Array.isArray(parsed.tx) || !parsed.tx.every((tx: Transaction) => tx && typeof tx.id === 'string' && typeof tx.merchant === 'string' && isFiniteNumber(Number(tx.amount)) && typeof tx.date === 'string')) return null;
-    if (!Array.isArray(parsed.bl) || !parsed.bl.every((bill: Bill) => bill && typeof bill.id === 'string' && typeof bill.name === 'string' && isFiniteNumber(Number(bill.amount)))) return null;
-    if (!Array.isArray(parsed.trend) || !Array.isArray(parsed.nwHistory)) return null;
-    if (parsed.historySource !== 'daily' && parsed.historySource !== 'balances') return null;
-    return parsed as {
-      cf: { income: number; expenses: number; net: number; savingsRate: number | null } | null;
-      nw: { netWorth: number; totalAssets: number; totalLiabilities: number; mahlonNetWorth: number; asOf?: string } | null;
-      tx: Transaction[];
-      bl: Bill[];
-      trend: FlowMonth[];
-      nwHistory: NetWorthPoint[];
-      historySource: 'daily' | 'balances';
-    };
-  } catch {
-    return null;
-  }
 }
 
 function readBillsCache(): Bill[] | null {
@@ -313,19 +283,21 @@ function useFinanceReload(
 // ─── Shared UI ────────────────────────────────────────────────────────────────
 
 function Spinner() {
-  return <div className="w-5 h-5 border-2 border-[#f0a050] border-t-transparent rounded-full animate-spin" />;
-}
-
-function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`rounded-2xl bg-[#111] border border-[#1a1a1a] ${className}`}>
-      {children}
+    <div className="space-y-3">
+      <Skeleton className="h-36 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-24 w-full rounded-2xl" />
     </div>
   );
 }
 
+function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <UiCard className={className}>{children}</UiCard>;
+}
+
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2 px-1">{children}</p>;
+  return <p className="t-label mb-2 px-1 text-muted">{children}</p>;
 }
 
 function DeleteSheet({ onCancel, onConfirm, deleting, message }: { onCancel: () => void; onConfirm: () => void; deleting: boolean; message?: string }) {
@@ -336,253 +308,15 @@ function DeleteSheet({ onCancel, onConfirm, deleting, message }: { onCancel: () 
       align="sheet"
       footer={
         <div className="flex gap-3">
-          <button type="button" onClick={onCancel} className="flex-1 py-3 rounded-xl bg-[#2a2a2a] text-white text-base font-semibold">Cancel</button>
-          <button type="button" onClick={onConfirm} disabled={deleting} className="flex-1 py-3 rounded-xl bg-[#ef4444] text-white text-base font-semibold disabled:opacity-40">
+          <button type="button" onClick={onCancel} className="flex-1 py-3 rounded-xl bg-surface-3 text-white text-base font-semibold">Cancel</button>
+          <button type="button" onClick={onConfirm} disabled={deleting} className="flex-1 py-3 rounded-xl bg-debt text-white text-base font-semibold disabled:opacity-40">
             {deleting ? 'Deleting…' : 'Delete'}
           </button>
         </div>
       }
     >
-      <p className="text-center text-sm text-[#888]">{message || 'This cannot be undone.'}</p>
+      <p className="text-center text-sm text-transfer">{message || 'This cannot be undone.'}</p>
     </Modal>
-  );
-}
-
-// ─── Overview Tab ─────────────────────────────────────────────────────────────
-
-function OverviewTab({ onRefresh, onRefreshDone, onNavigateRow }: { onRefresh: number; onRefreshDone: (epoch: number) => void; onNavigateRow: (tab: Tab) => void }) {
-  const [cashFlow, setCashFlow] = useState<{ income: number; expenses: number; net: number; savingsRate: number | null } | null>(null);
-  const [netWorth, setNetWorth] = useState<{ netWorth: number; totalAssets: number; totalLiabilities: number; mahlonNetWorth: number; asOf?: string } | null>(null);
-  const [nwHistory, setNwHistory] = useState<NetWorthPoint[]>([]);
-  const [historySource, setHistorySource] = useState<'daily' | 'balances'>('balances');
-  const [recentTx, setRecentTx] = useState<Transaction[]>([]);
-  const [bills, setBills] = useState<Bill[]>([]);
-  const [goals, setGoals] = useState<SavingsGoal[]>([]);
-  const [expandedGoalId, setExpandedGoalId] = useState<string | null>(null);
-  const [updatingGoalId, setUpdatingGoalId] = useState<string | null>(null);
-  const [goalUpdateAmt, setGoalUpdateAmt] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [trendData, setTrendData] = useState<FlowMonth[]>([]);
-  const [merchantData, setMerchantData] = useState<{ merchant: string; total: number }[]>([]);
-  const [merchantMonth, setMerchantMonth] = useState('');
-  const [merchantTotal, setMerchantTotal] = useState(0);
-
-  const loadMerchants = useCallback(async (month: string) => {
-    const res = await freshFetch(`/api/finance/merchants?month=${month}`, { fresh: true });
-    const json = await res.json();
-    setMerchantData(json.merchants || []);
-    setMerchantMonth(json.month || month);
-    setMerchantTotal(json.grandTotal || 0);
-  }, []);
-
-  const load = useCallback(async (fresh: boolean, stillCurrent: () => boolean = () => true) => {
-    if (!fresh) {
-      const cached = readOverviewCache();
-      if (cached) {
-        if (cached.cf) setCashFlow(cached.cf);
-        if (cached.nw) setNetWorth(cached.nw);
-        setRecentTx(cached.tx);
-        setBills(cached.bl);
-        setTrendData(cached.trend);
-        setNwHistory(cached.nwHistory);
-        setHistorySource(cached.historySource);
-        setLoading(false);
-      } else {
-        try { localStorage.removeItem(`finance_overview_${CACHE_VERSION}`); } catch {}
-      }
-    }
-    try {
-      const [cfRes, nwRes, txRes, blRes, goalsRes] = await Promise.all([
-        freshFetch('/api/finance/cash-flow', { fresh }), freshFetch('/api/finance/net-worth', { fresh }),
-        freshFetch('/api/finance/transactions?limit=5', { fresh }), freshFetch('/api/finance/bills', { fresh }),
-        freshFetch('/api/finance/savings', { fresh }),
-      ]);
-      const [cfData, nwData, txData, blData, goalsData] = await Promise.all([
-        cfRes.json(), nwRes.json(), txRes.json(), blRes.json(), goalsRes.json(),
-      ]);
-      if (!stillCurrent()) return;
-      const ym = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' }).slice(0, 7);
-      const cur = cfData.months?.find((m: { rawHeader?: string }) => m.rawHeader === ym);
-      const cf = cur ? { income: cur.income, expenses: cur.essentials + cur.discretionary, net: cur.net, savingsRate: cur.savingsRate ?? null } : null;
-      const nw = nwData && isFiniteNumber(nwData.netWorth) ? {
-        netWorth: nwData.netWorth,
-        totalAssets: nwData.totalAssets,
-        totalLiabilities: nwData.totalLiabilities,
-        mahlonNetWorth: nwData.mahlonNetWorth,
-        asOf: nwData.asOf,
-      } : null;
-      const historySourceNext = nwData.historySource === 'daily' ? 'daily' : 'balances';
-      const history = Array.isArray(nwData.history) ? nwData.history : [];
-      if (cf) setCashFlow(cf);
-      if (nw) setNetWorth(nw);
-      setNwHistory(history);
-      setHistorySource(historySourceNext);
-      setRecentTx(txData.transactions || []);
-      setBills(blData.bills || []);
-      setGoals(goalsData.goals || []);
-
-      let trend: FlowMonth[] = [];
-      try {
-        const [trendRes, merchantRes] = await Promise.all([
-          freshFetch('/api/finance/cashflow-trend', { fresh }),
-          freshFetch('/api/finance/merchants', { fresh }),
-        ]);
-        const [trendJson, merchantJson] = await Promise.all([trendRes.json(), merchantRes.json()]);
-        if (!stillCurrent()) return;
-        trend = trendJson.months || [];
-        setTrendData(trend);
-        setMerchantData(merchantJson.merchants || []);
-        setMerchantMonth(merchantJson.month || '');
-        setMerchantTotal(merchantJson.grandTotal || 0);
-      } catch (e) {
-        console.error('Trend/merchant fetch error:', e);
-      }
-      try {
-        localStorage.setItem(`finance_overview_${CACHE_VERSION}`, JSON.stringify({
-          cf, nw, tx: txData.transactions || [], bl: blData.bills || [], trend, nwHistory: history, historySource: historySourceNext,
-        }));
-      } catch {}
-    } finally { if (stillCurrent()) setLoading(false); }
-  }, []);
-
-  useFinanceReload(onRefresh, onRefreshDone, load);
-
-  const dueSoon = bills.filter(b => dueWithinDays(b.due_date, 7));
-  const dueTotal = dueSoon.reduce((s, b) => s + Math.abs(b.amount), 0);
-
-  if (loading) return <div className="flex justify-center py-12"><Spinner /></div>;
-
-  return (
-    <div className="space-y-4 animate-fadeIn">
-      <div className="w-full text-left active:opacity-70 transition-opacity cursor-pointer" onClick={() => onNavigateRow('networth')}>
-        <Card className="p-4">
-          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-1">Net Worth</p>
-          <p className="text-[clamp(1.5rem,8vw,2rem)] font-extrabold text-white leading-none font-display tracking-tight break-words">
-            {netWorth ? fmt(netWorth.netWorth) : '—'}
-          </p>
-          {netWorth?.asOf && <p className="text-[10px] text-[#555] mt-1 font-mono">as of {netWorth.asOf}</p>}
-          {netWorth && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] font-mono">
-              <span className="text-[#22c55e]">Assets {fmt(netWorth.totalAssets)}</span>
-              <span className="text-[#ef4444]">Liabilities {fmt(netWorth.totalLiabilities)}</span>
-            </div>
-          )}
-          {netWorth && (
-            <div className="mt-3 pt-3 border-t border-[#1a1a1a]">
-              <p className="text-[10px] font-semibold text-[#888] uppercase tracking-widest">Mahlon only</p>
-              <p className="text-lg font-bold text-[#22c55e] font-mono mt-0.5">{fmt(netWorth.mahlonNetWorth)}</p>
-              <p className="text-[10px] text-[#555] mt-1">{historySource === 'daily' ? 'From the latest daily snapshot' : 'From the balances sheet'}</p>
-            </div>
-          )}
-        </Card>
-      </div>
-
-      <NetWorthTrend points={nwHistory} source={historySource} />
-
-      {cashFlow && (
-        <div className="w-full text-left active:opacity-70 transition-opacity cursor-pointer" onClick={() => onNavigateRow('budget')}>
-          <Card className="p-4">
-            <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-3">This Month</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="min-w-0">
-                <p className="text-[10px] text-[#444] mb-0.5">Income</p>
-                <p className="text-sm font-bold text-[#22c55e] font-mono leading-tight break-words">{fmt(cashFlow.income)}</p>
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] text-[#444] mb-0.5">Spending</p>
-                <p className="text-sm font-bold text-[#ef4444] font-mono leading-tight break-words">{fmt(cashFlow.expenses)}</p>
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] text-[#444] mb-0.5">Net</p>
-                <p className={`text-sm font-bold font-mono leading-tight break-words ${cashFlow.net >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(cashFlow.net)}</p>
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] text-[#444] mb-0.5">Saved</p>
-                <p className={`text-sm font-bold font-mono leading-tight ${cashFlow.savingsRate == null ? 'text-[#555]' : cashFlow.savingsRate >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                  {cashFlow.savingsRate == null ? '—' : `${cashFlow.savingsRate.toFixed(1)}%`}
-                </p>
-              </div>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {dueSoon.length > 0 && (
-        <div className="w-full text-left active:opacity-70 transition-opacity cursor-pointer" onClick={() => onNavigateRow('bills')}>
-          <Card className="p-4">
-            <div className="flex items-center justify-between mb-1">
-              <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Bills Due Soon</p>
-              <p className="text-[9px] text-[#f0a050]">See all →</p>
-            </div>
-            <p className="text-xl font-bold text-[#f0a050] font-mono">{fmt(dueTotal)}</p>
-            <p className="text-[10px] text-[#444]">{dueSoon.length} bill{dueSoon.length !== 1 ? 's' : ''} in next 7 days</p>
-          </Card>
-        </div>
-      )}
-
-      <MonthlyFlowTrend months={trendData} />
-
-      {/* ── Top Merchants ─────────────────────────────────────── */}
-      {merchantData.length > 0 && (
-        <div className="bg-[#111] border border-[#1a1a1a] rounded-2xl overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[#1a1a1a]">
-            <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Top Merchants</p>
-            <div className="flex gap-1.5 overflow-x-auto scrollbar-hide max-w-[55%]">
-              {trendData.map(m => (
-                <button key={m.month} onClick={() => loadMerchants(m.month)}
-                  className={`flex-shrink-0 text-[9px] font-semibold px-2 py-1 rounded-full border transition-colors ${
-                    merchantMonth === m.month
-                      ? 'bg-[#f0a050]/15 border-[#f0a050]/40 text-[#f0a050]'
-                      : 'border-[#2a2a2a] text-[#444]'
-                  }`}>
-                  {monthLabel(m.month).slice(0, 3)}
-                </button>
-              ))}
-            </div>
-          </div>
-          {merchantData.map((m, idx) => {
-            const barPct = merchantTotal > 0 ? (m.total / merchantTotal) * 100 : 0;
-            return (
-              <div key={idx} className={`px-4 py-2.5 ${idx !== merchantData.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
-                <div className="flex items-center justify-between mb-1">
-                  <p className="text-sm text-[#ccc] truncate flex-1 mr-3">{m.merchant}</p>
-                  <p className="text-sm font-mono font-semibold text-[#f0a050] flex-shrink-0">{fmt(m.total)}</p>
-                </div>
-                <div className="h-[2px] bg-[#1a1a1a] rounded-full overflow-hidden">
-                  <div className="h-full bg-[#f0a050]/40 rounded-full" style={{ width: `${barPct}%` }} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <Card className="overflow-hidden">
-        <div className="w-full px-4 py-3 border-b border-[#1a1a1a] flex items-center justify-between active:bg-[#161616] cursor-pointer" onClick={() => onNavigateRow('transactions')}>
-          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Recent Transactions</p>
-          <p className="text-[9px] text-[#f0a050]">See all →</p>
-        </div>
-        {recentTx.length === 0 ? (
-          <div className="px-4 py-8 text-center">
-            <p className="text-sm text-[#888]">No recent transactions</p>
-            <p className="text-[11px] text-[#555] mt-1">Pull down to refresh.</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-[#141414]">
-            {recentTx.map(tx => (
-              <div key={tx.id} className="flex items-center px-4 py-3 gap-3">
-                <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor(tx.category) }} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-[#e0e0e0] truncate">{tx.merchant}</p>
-                  <p className="text-[10px] text-[#555] truncate">{tx.category} · {fmtDate(tx.date)}</p>
-                </div>
-                <p className={`text-sm font-semibold flex-shrink-0 font-mono ${txColor(tx)}`}>{fmt(tx.amount)}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    </div>
   );
 }
 
@@ -647,10 +381,10 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
     return (
       <div className="space-y-4">
         <Card className="p-4 animate-pulse space-y-3">
-          <div className="h-3 w-24 bg-[#1a1a1a] rounded" />
+          <div className="h-3 w-24 bg-surface-3 rounded" />
           <div className="grid grid-cols-2 gap-3">
-            <div className="h-12 bg-[#1a1a1a] rounded" />
-            <div className="h-12 bg-[#1a1a1a] rounded" />
+            <div className="h-12 bg-surface-3 rounded" />
+            <div className="h-12 bg-surface-3 rounded" />
           </div>
         </Card>
         <div className="flex justify-center py-6"><Spinner /></div>
@@ -678,17 +412,17 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
               return (
                 <div key={i} className="flex-1 flex flex-col items-center h-full justify-end">
                   <div className="flex items-end justify-center gap-1.5 w-full h-full pb-1">
-                    <div className="w-[7px] bg-[#22c55e] rounded-t-sm" style={{ height: `${Math.max(incHeight, 2)}%` }} />
-                    <div className="w-[7px] bg-[#ef4444] rounded-t-sm" style={{ height: `${Math.max(expHeight, 2)}%` }} />
+                    <div className="w-[7px] bg-money rounded-t-sm" style={{ height: `${Math.max(incHeight, 2)}%` }} />
+                    <div className="w-[7px] bg-debt rounded-t-sm" style={{ height: `${Math.max(expHeight, 2)}%` }} />
                   </div>
-                  <span className="text-[9px] text-[#444] font-semibold uppercase mt-1">{labelShort}</span>
+                  <span className="text-[12px] text-muted font-semibold uppercase mt-1">{labelShort}</span>
                 </div>
               );
             })}
           </div>
-          <div className="flex items-center justify-center gap-4 text-[10px] border-t border-[#1a1a1a] pt-2 text-[#555]">
-            <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#22c55e]" /><span>Income</span></div>
-            <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-[#ef4444]" /><span>Expenses</span></div>
+          <div className="flex items-center justify-center gap-4 text-[12px] border-t border-hairline pt-2 text-muted">
+            <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-money" /><span>Income</span></div>
+            <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-debt" /><span>Expenses</span></div>
           </div>
         </Card>
       </div>
@@ -701,36 +435,36 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
     return (
       <div>
         <div className="flex items-baseline justify-between gap-3 mb-2 px-1">
-          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest shrink-0">{title}</p>
-          <p className="text-[10px] text-[#555] font-mono text-right truncate">{fmt(totalActual)} / {fmt(totalBudget)}</p>
+          <p className="text-[12px] font-semibold text-muted uppercase tracking-widest shrink-0">{title}</p>
+          <p className="text-[12px] text-muted font-mono text-right truncate">{fmt(totalActual)} / {fmt(totalBudget)}</p>
         </div>
         <Card className="overflow-hidden">
           {rows.map((item, idx) => (
-            <div key={item.category} className={`px-4 py-3 ${idx !== rows.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
+            <div key={item.category} className={`px-4 py-3 ${idx !== rows.length - 1 ? 'border-b border-hairline' : ''}`}>
               <div className="flex items-center justify-between mb-1.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor(item.category) }} />
-                  <p className="text-sm font-medium text-[#e0e0e0] truncate">{item.category}</p>
+                  <p className="text-sm font-medium text-secondary truncate">{item.category}</p>
                 </div>
-                <p className="text-[12px] font-semibold text-[#ccc] font-mono shrink-0 ml-2 text-right leading-tight">
+                <p className="text-[12px] font-semibold text-secondary font-mono shrink-0 ml-2 text-right leading-tight">
                   {fmt(item.actual)}
-                  <span className="block text-[10px] text-[#555] font-normal">of {fmt(item.budget)}</span>
+                  <span className="block text-[11px] text-muted font-normal">of {fmt(item.budget)}</span>
                 </p>
               </div>
-              <div className="h-[3px] bg-[#1a1a1a] rounded-full overflow-hidden">
-                <div className={`h-full rounded-full transition-all ${isIncome ? 'bg-[#22c55e]' : item.percent >= 100 ? 'bg-[#ef4444]' : item.percent >= 80 ? 'bg-[#f59e0b]' : ''}`}
+              <div className="h-[3px] bg-surface-3 rounded-full overflow-hidden">
+                <div className={`h-full rounded-full transition-all ${isIncome ? 'bg-money' : item.percent >= 100 ? 'bg-debt' : item.percent >= 80 ? 'bg-[#f59e0b]' : ''}`}
                   style={{ width: `${Math.min(item.percent, 100)}%`, backgroundColor: (!isIncome && item.percent < 80) ? catColor(item.category) : undefined }} />
               </div>
-              {!isIncome && item.over > 0 && <p className="text-[10px] text-[#ef4444] mt-0.5">{fmt(item.over)} over</p>}
+              {!isIncome && item.over > 0 && <p className="text-[11px] text-debt mt-0.5">{fmt(item.over)} over</p>}
             </div>
           ))}
-          <div className="px-4 py-2 bg-[#161616] border-t border-[#1a1a1a]">
+          <div className="px-4 py-2 bg-surface-3 border-t border-hairline">
             <div className="h-[3px] bg-[#222] rounded-full overflow-hidden">
-              <div className={`h-full rounded-full ${isIncome ? 'bg-[#22c55e]' : pct >= 100 ? 'bg-[#ef4444]' : pct >= 80 ? 'bg-[#f59e0b]' : 'bg-[#f0a050]'}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+              <div className={`h-full rounded-full ${isIncome ? 'bg-money' : pct >= 100 ? 'bg-debt' : pct >= 80 ? 'bg-[#f59e0b]' : 'bg-amber'}`} style={{ width: `${Math.min(pct, 100)}%` }} />
             </div>
             <div className="flex justify-between mt-1">
-              <p className="text-[9px] text-[#333]">{pct}% used</p>
-              <p className={`text-[9px] font-medium ${isIncome ? totalActual >= totalBudget ? 'text-[#22c55e]' : 'text-[#444]' : totalActual > totalBudget ? 'text-[#ef4444]' : 'text-[#22c55e]'}`}>
+              <p className="text-[11px] text-muted">{pct}% used</p>
+              <p className={`text-[11px] font-medium ${isIncome ? totalActual >= totalBudget ? 'text-money' : 'text-muted' : totalActual > totalBudget ? 'text-debt' : 'text-money'}`}>
                 {isIncome ? totalActual >= totalBudget ? `${fmt(totalActual - totalBudget)} extra` : `${fmt(totalBudget - totalActual)} remaining` : totalActual > totalBudget ? `${fmt(totalActual - totalBudget)} over` : `${fmt(totalBudget - totalActual)} left`}
               </p>
             </div>
@@ -744,43 +478,43 @@ function BudgetTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
     <div className="space-y-4 animate-fadeIn">
       <Card className="p-4">
         <div className="flex items-center justify-between mb-3">
-          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">
+          <p className="text-[12px] font-semibold text-muted uppercase tracking-widest">
             {selectedMonth === currentMonth ? 'This Month' : monthLabel(selectedMonth)}
           </p>
-          <select value={selectedMonth} onChange={e => load(e.target.value, true)} className="text-[11px] text-[#f0a050] bg-transparent border-none outline-none cursor-pointer">
+          <select value={selectedMonth} onChange={e => load(e.target.value, true)} className="text-[11px] text-amber bg-transparent border-none outline-none cursor-pointer">
             {availableMonths.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] text-[#444] mb-0.5">Income</p>
-            <p className="text-sm font-bold text-[#22c55e] font-mono leading-tight break-words">{fmt(totalIncomeActual)}</p>
-            <p className="text-[10px] text-[#555] font-mono break-words">of {fmt(totalIncomeBudget)}</p>
+            <p className="text-[11px] text-muted mb-0.5">Income</p>
+            <p className="text-sm font-bold text-money font-mono leading-tight break-words">{fmt(totalIncomeActual)}</p>
+            <p className="text-[11px] text-muted font-mono break-words">of {fmt(totalIncomeBudget)}</p>
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] text-[#444] mb-0.5">Expenses</p>
-            <p className="text-sm font-bold text-[#ef4444] font-mono leading-tight break-words">{fmt(totalExpenseActual)}</p>
-            <p className="text-[10px] text-[#555] font-mono break-words">of {fmt(totalExpenseBudget)}</p>
+            <p className="text-[11px] text-muted mb-0.5">Expenses</p>
+            <p className="text-sm font-bold text-debt font-mono leading-tight break-words">{fmt(totalExpenseActual)}</p>
+            <p className="text-[11px] text-muted font-mono break-words">of {fmt(totalExpenseBudget)}</p>
           </div>
           <div className="min-w-0 col-span-2">
-            <p className="text-[10px] text-[#444] mb-0.5">Cash Flow</p>
-            <p className={`text-sm font-bold font-mono leading-tight break-words ${actualCashFlow >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(actualCashFlow)}</p>
-            <p className="text-[10px] text-[#555] font-mono break-words">of {fmt(projectedCashFlow)}</p>
+            <p className="text-[11px] text-muted mb-0.5">Cash Flow</p>
+            <p className={`text-sm font-bold font-mono leading-tight break-words ${actualCashFlow >= 0 ? 'text-money' : 'text-debt'}`}>{fmt(actualCashFlow)}</p>
+            <p className="text-[11px] text-muted font-mono break-words">of {fmt(projectedCashFlow)}</p>
           </div>
         </div>
         {savingsRate != null && (
-          <p className={`text-[11px] font-mono mt-3 ${savingsRate >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
+          <p className={`text-[11px] font-mono mt-3 ${savingsRate >= 0 ? 'text-money' : 'text-debt'}`}>
             Savings rate {savingsRate.toFixed(1)}%
           </p>
         )}
         {breeSpending > 0 && (
-          <p className="text-[11px] text-[#888] font-mono mt-1">Bree spending, excluded {fmt(breeSpending)}</p>
+          <p className="text-[11px] text-transfer font-mono mt-1">Bree spending, excluded {fmt(breeSpending)}</p>
         )}
       </Card>
       {loading ? (
         <div className="flex justify-center py-8"><Spinner /></div>
       ) : error ? (
-        <Card className="p-4 text-sm text-[#ef4444]">{error} — pull down to refresh</Card>
+        <Card className="p-4 text-sm text-debt">{error} — pull down to refresh</Card>
       ) : (
         <>
           <CashFlowTrendChart />
@@ -846,8 +580,8 @@ function TransactionsTab({ onRefresh, onRefreshDone, searchQuery, selectedCatego
           <div className="flex justify-center py-12"><Spinner /></div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-12">
-            <p className="text-sm text-[#888]">{mine.length === 0 ? 'No transactions yet' : 'Nothing matches that search'}</p>
-            <p className="text-[11px] text-[#555] mt-1">{mine.length === 0 ? 'Pull down to refresh.' : 'Try a different name or category.'}</p>
+            <p className="text-sm text-transfer">{mine.length === 0 ? 'No transactions yet' : 'Nothing matches that search'}</p>
+            <p className="text-[11px] text-muted mt-1">{mine.length === 0 ? 'Pull down to refresh.' : 'Try a different name or category.'}</p>
           </div>
         ) : (
           sortedMonths.map(monthKey => {
@@ -856,27 +590,27 @@ function TransactionsTab({ onRefresh, onRefreshDone, searchQuery, selectedCatego
             return (
               <div key={monthKey}>
                 <div className="flex justify-between items-baseline gap-3 mb-2 px-1">
-                  <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest truncate">{monthLabel(monthKey)}</p>
+                  <p className="text-[12px] font-semibold text-muted uppercase tracking-widest truncate">{monthLabel(monthKey)}</p>
                   <div className="flex items-center gap-2 shrink-0">
-                    <p className="text-[10px] text-[#555]">{monthTxs.length} tx</p>
-                    <p className={`text-[10px] font-semibold font-mono ${total >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>{fmt(total)}</p>
+                    <p className="text-[12px] text-muted">{monthTxs.length} tx</p>
+                    <p className={`text-[11px] font-semibold font-mono ${total >= 0 ? 'text-money' : 'text-debt'}`}>{fmt(total)}</p>
                   </div>
                 </div>
                 <Card className="overflow-hidden">
                   {monthTxs.map((tx, idx) => (
-                    <div key={tx.id} className={`flex items-center px-4 py-3 gap-3 ${idx !== monthTxs.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
+                    <div key={tx.id} className={`flex items-center px-4 py-3 gap-3 ${idx !== monthTxs.length - 1 ? 'border-b border-hairline' : ''}`}>
                       <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor(tx.category) }} />
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-[#e0e0e0] truncate">{tx.merchant}</p>
+                        <p className="text-sm font-medium text-secondary truncate">{tx.merchant}</p>
                         <div className="flex items-center gap-1.5 mt-0.5 overflow-hidden">
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full flex-shrink-0"
+                          <span className="text-[11px] px-1.5 py-0.5 rounded-full flex-shrink-0"
                             style={{ backgroundColor: catColor(tx.category) + '20', color: catColor(tx.category) }}>
                             {tx.category || 'Transfer'}
                           </span>
-                          <span className="text-[10px] text-[#444] flex-shrink-0">{fmtDate(tx.date)}</span>
-                          {tx.status && tx.status.toLowerCase() === 'pending' && <span className="text-[10px] text-[#f0a050] flex-shrink-0">Pending</span>}
-                          {tx.owner && tx.owner.toLowerCase() === 'shared' && <span className="text-[10px] text-[#888] flex-shrink-0">Shared</span>}
-                          {tx.account && <span className="text-[10px] text-[#333] truncate min-w-0">{tx.account}</span>}
+                          <span className="text-[11px] text-muted flex-shrink-0">{fmtDate(tx.date)}</span>
+                          {tx.status && tx.status.toLowerCase() === 'pending' && <span className="text-[11px] text-amber flex-shrink-0">Pending</span>}
+                          {tx.owner && tx.owner.toLowerCase() === 'shared' && <span className="text-[11px] text-transfer flex-shrink-0">Shared</span>}
+                          {tx.account && <span className="text-[11px] text-muted truncate min-w-0">{tx.account}</span>}
                         </div>
                       </div>
                       <p className={`text-sm font-semibold flex-shrink-0 ml-2 font-mono ${txColor(tx)}`}>{fmt(tx.amount)}</p>
@@ -890,17 +624,17 @@ function TransactionsTab({ onRefresh, onRefreshDone, searchQuery, selectedCatego
         {breeTx.length > 0 && (
           <div>
             <div className="flex justify-between items-baseline gap-3 mb-2 px-1">
-              <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest truncate">Bree, excluded from spending</p>
-              <p className="text-[10px] text-[#555] shrink-0">{breeTx.length}</p>
+              <p className="text-[12px] font-semibold text-muted uppercase tracking-widest truncate">Bree, excluded from spending</p>
+              <p className="text-[12px] text-muted shrink-0">{breeTx.length}</p>
             </div>
             <Card className="overflow-hidden">
               {breeTx.slice(0, 12).map((tx, idx) => (
-                <div key={tx.id} className={`flex items-center px-4 py-3 gap-3 ${idx !== Math.min(breeTx.length, 12) - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
+                <div key={tx.id} className={`flex items-center px-4 py-3 gap-3 ${idx !== Math.min(breeTx.length, 12) - 1 ? 'border-b border-hairline' : ''}`}>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-[#888] truncate">{tx.merchant}</p>
-                    <p className="text-[10px] text-[#444]">{tx.category} · {fmtDate(tx.date)}</p>
+                    <p className="text-sm text-transfer truncate">{tx.merchant}</p>
+                    <p className="text-[11px] text-muted">{tx.category} · {fmtDate(tx.date)}</p>
                   </div>
-                  <p className="text-sm font-mono text-[#888]">{fmt(tx.amount)}</p>
+                  <p className="text-sm font-mono text-transfer">{fmt(tx.amount)}</p>
                 </div>
               ))}
             </Card>
@@ -945,18 +679,18 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
 
   function BillRow({ bill, idx, total }: { bill: Bill; idx: number; total: number }) {
     return (
-      <div className={`flex items-center px-4 py-3 gap-3 min-w-0 ${idx !== total - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
+      <div className={`flex items-center px-4 py-3 gap-3 min-w-0 ${idx !== total - 1 ? 'border-b border-hairline' : ''}`}>
         <div className="w-12 shrink-0 text-center">
-          <span className="text-[11px] font-bold text-[#555]">{bill.due_date ? fmtDate(bill.due_date) : ''}</span>
+          <span className="text-[11px] font-bold text-muted">{bill.due_date ? fmtDate(bill.due_date) : ''}</span>
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-[#e0e0e0] truncate">{bill.name}</p>
-          <p className="text-[10px] text-[#555] truncate">{bill.payment_account || bill.category}</p>
+          <p className="text-sm font-medium text-secondary truncate">{bill.name}</p>
+          <p className="text-[11px] text-muted truncate">{bill.payment_account || bill.category}</p>
         </div>
         <div className="text-right shrink-0 max-w-[46%]">
-          <p className="text-sm font-semibold text-[#f0a050] font-mono">{billAmountLabel(bill)}</p>
+          <p className="text-sm font-semibold text-amber font-mono">{billAmountLabel(bill)}</p>
           {bill.auto_amount && bill.auto_updated ? (
-            <p className="text-[10px] text-[#555] mt-0.5 leading-tight">auto · updated {formatEasternMonthDay(bill.auto_updated)}</p>
+            <p className="text-[11px] text-muted mt-0.5 leading-tight">auto · updated {formatEasternMonthDay(bill.auto_updated)}</p>
           ) : null}
         </div>
       </div>
@@ -967,8 +701,8 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
     return (
       <div className="space-y-4">
         <Card className="p-4 animate-pulse space-y-2">
-          <div className="h-3 w-32 bg-[#1a1a1a] rounded" />
-          <div className="h-8 w-36 bg-[#1a1a1a] rounded" />
+          <div className="h-3 w-32 bg-surface-3 rounded" />
+          <div className="h-8 w-36 bg-surface-3 rounded" />
         </Card>
         <div className="flex justify-center py-6"><Spinner /></div>
       </div>
@@ -979,29 +713,29 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
     <div className="space-y-4 animate-fadeIn">
       {bills.length > 0 && (
         <Card className="p-4">
-          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-1">Upcoming Bills Total</p>
+          <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-1">Upcoming Bills Total</p>
           <p className="text-2xl font-bold text-white font-mono tracking-tight break-words">{fmt(totalMonthly)}</p>
-          <p className="text-[10px] text-[#555] mt-0.5">{bills.length} unpaid bill{bills.length === 1 ? '' : 's'}</p>
+          <p className="text-[11px] text-muted mt-0.5">{bills.length} unpaid bill{bills.length === 1 ? '' : 's'}</p>
         </Card>
       )}
       {loading ? <div className="flex justify-center py-8"><Spinner /></div> : bills.length === 0 ? (
-        <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] px-4 py-8 text-center">
-          <p className="text-sm text-[#888]">No upcoming bills</p>
-          <p className="text-[11px] text-[#555] mt-1">Pull down to refresh.</p>
+        <div className="rounded-2xl bg-surface-2 border border-hairline px-4 py-8 text-center">
+          <p className="text-sm text-transfer">No upcoming bills</p>
+          <p className="text-[11px] text-muted mt-1">Pull down to refresh.</p>
         </div>
       ) : (
         <>
           {dueSoon.length > 0 && (
             <div>
-              <p className="text-[10px] font-semibold text-[#f0a050] uppercase tracking-widest mb-2 px-1">Due Within 7 Days</p>
-              <Card className="overflow-hidden border-[#f0a050]/20">
+              <p className="text-[12px] font-semibold text-amber uppercase tracking-widest mb-2 px-1">Due Within 7 Days</p>
+              <Card className="overflow-hidden border-amber/20">
                 {dueSoon.map((bill, idx) => <BillRow key={bill.id} bill={bill} idx={idx} total={dueSoon.length} />)}
               </Card>
             </div>
           )}
           {dueLater.length > 0 && (
             <div>
-              <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2 px-1">Coming Up</p>
+              <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-2 px-1">Coming Up</p>
               <Card className="overflow-hidden">
                 {dueLater.map((bill, idx) => <BillRow key={bill.id} bill={bill} idx={idx} total={dueLater.length} />)}
               </Card>
@@ -1011,7 +745,7 @@ function BillsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
       )}
       {breeBills.length > 0 && (
         <div>
-          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2 px-1">Bree, not in your bills</p>
+          <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-2 px-1">Bree, not in your bills</p>
           <Card className="overflow-hidden">
             {breeBills.map((bill, idx) => <BillRow key={bill.id} bill={bill} idx={idx} total={breeBills.length} />)}
           </Card>
@@ -1159,7 +893,7 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
   useFinanceReload(onRefresh, onRefreshDone, load);
 
   if (loading) return <div className="flex justify-center py-12"><Spinner /></div>;
-  if (error) return <Card className="p-4 text-sm text-[#ef4444]">Unable to load — pull down to refresh</Card>;
+  if (error) return <Card className="p-4 text-sm text-debt">Unable to load — pull down to refresh</Card>;
   if (!data) return null;
 
   const assets = data.accounts.filter(a => a.type === 'asset');
@@ -1196,27 +930,27 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
     const available = limit > 0 ? limit - balance : 0;
 
     return (
-      <div className="bg-[#0d0d0d] border-t border-[#1a1a1a] divide-y divide-[#141414]">
+      <div className="bg-surface border-t border-hairline divide-y divide-hairline">
 
         {/* Account type badge row */}
         <div className="px-4 py-2.5 flex items-center gap-2">
           <span className="text-base">{meta.emoji}</span>
-          <span className="text-[11px] font-semibold text-[#555] uppercase tracking-wide">{meta.typeLabel}</span>
+          <span className="text-[11px] font-semibold text-muted uppercase tracking-wide">{meta.typeLabel}</span>
         </div>
 
         {/* Revolving credit (cards + HELOC): utilization bar + available */}
         {meta.isRevolving && limit > 0 && (
           <div className="px-4 py-3 space-y-2">
-            <div className="flex justify-between text-[10px] mb-1">
-              <span className="text-[#555]">{fmt(balance)} balance</span>
-              <span className={`font-bold font-mono ${utilHigh ? 'text-[#ef4444]' : 'text-[#22c55e]'}`}>{util.toFixed(1)}%</span>
-              <span className="text-[#555]">{fmt(limit)} limit</span>
+            <div className="flex justify-between text-[11px] mb-1">
+              <span className="text-muted">{fmt(balance)} balance</span>
+              <span className={`font-bold font-mono ${utilHigh ? 'text-debt' : 'text-money'}`}>{util.toFixed(1)}%</span>
+              <span className="text-muted">{fmt(limit)} limit</span>
             </div>
-            <div className="h-[3px] bg-[#1a1a1a] rounded-full overflow-hidden">
-              <div className={`h-full rounded-full ${utilHigh ? 'bg-[#ef4444]' : 'bg-[#22c55e]'}`} style={{ width: `${Math.min(util, 100)}%` }} />
+            <div className="h-[3px] bg-surface-3 rounded-full overflow-hidden">
+              <div className={`h-full rounded-full ${utilHigh ? 'bg-debt' : 'bg-money'}`} style={{ width: `${Math.min(util, 100)}%` }} />
             </div>
-            <p className="text-[10px] text-[#555]">
-              <span className="text-[#22c55e] font-semibold font-mono">{fmt(available)}</span> available
+            <p className="text-[11px] text-muted">
+              <span className="text-money font-semibold font-mono">{fmt(available)}</span> available
             </p>
           </div>
         )}
@@ -1224,12 +958,12 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
         {/* Cashback rates — credit cards only */}
         {cardInfo && (
           <div className="px-4 py-3 flex flex-wrap gap-1.5">
-            <span className="text-[10px] px-2 py-1 rounded-full bg-[#f0a050]/10 text-[#f0a050] font-semibold">Base {cardInfo.baseRate}%</span>
+            <span className="text-[11px] px-2 py-1 rounded-full bg-amber/10 text-amber font-semibold">Base {cardInfo.baseRate}%</span>
             {cardInfo.categories.map(cat => (
-              <span key={cat.label} className="text-[10px] px-2 py-1 rounded-full bg-[#22c55e]/10 text-[#22c55e] font-semibold">{cat.label} {cat.rate}</span>
+              <span key={cat.label} className="text-[11px] px-2 py-1 rounded-full bg-money/10 text-money font-semibold">{cat.label} {cat.rate}</span>
             ))}
             {cardInfo.annualFee > 0 && (
-              <span className="text-[10px] px-2 py-1 rounded-full bg-[#2a2a2a] text-[#555]">${cardInfo.annualFee}/yr fee</span>
+              <span className="text-[11px] px-2 py-1 rounded-full bg-surface-3 text-muted">${cardInfo.annualFee}/yr fee</span>
             )}
           </div>
         )}
@@ -1237,7 +971,7 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
         {/* Investment accounts: class hint */}
         {meta.isInvestment && (
           <div className="px-4 py-3">
-            <p className="text-[10px] text-[#555]">
+            <p className="text-[11px] text-muted">
               {acct.name.toLowerCase().includes('hsa') && 'Tax-advantaged · Medical expenses or retirement'}
               {acct.name.toLowerCase().includes('roth') && 'Tax-free growth · Qualified withdrawals tax-free'}
               {acct.name.toLowerCase().includes('401') && 'Tax-deferred · Employer-sponsored retirement'}
@@ -1249,38 +983,38 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
         {/* Loan accounts */}
         {meta.isLoan && (
           <div className="px-4 py-3">
-            <p className="text-[10px] text-[#555]">Remaining balance <span className="text-[#ef4444] font-semibold font-mono">{fmt(balance)}</span></p>
+            <p className="text-[11px] text-muted">Remaining balance <span className="text-debt font-semibold font-mono">{fmt(balance)}</span></p>
           </div>
         )}
 
         {/* Home value note */}
         {meta.isHome && (
           <div className="px-4 py-3">
-            <p className="text-[10px] text-[#555]">Estimated market value via Zillow · Updates on sync</p>
+            <p className="text-[11px] text-muted">Estimated market value via Zillow · Updates on sync</p>
           </div>
         )}
 
         {/* Monthly activity — shown for all accounts that have transactions */}
         {activity && activity.txCount > 0 && (
           <div className="px-4 py-3">
-            <p className="text-[10px] text-[#444] mb-2 uppercase tracking-wide font-semibold">This Month · {activity.txCount} transaction{activity.txCount !== 1 ? 's' : ''}</p>
+            <p className="text-[12px] text-muted mb-2 uppercase tracking-wide font-semibold">This Month · {activity.txCount} transaction{activity.txCount !== 1 ? 's' : ''}</p>
             <div className="flex gap-6">
               {activity.income > 0 && (
                 <div>
-                  <p className="text-[9px] text-[#444] mb-0.5">In / Credits</p>
-                  <p className="text-sm font-bold text-[#22c55e] font-mono">{fmt(activity.income)}</p>
+                  <p className="text-[11px] text-muted mb-0.5">In / Credits</p>
+                  <p className="text-sm font-bold text-money font-mono">{fmt(activity.income)}</p>
                 </div>
               )}
               {activity.expenses > 0 && (
                 <div>
-                  <p className="text-[9px] text-[#444] mb-0.5">Out / Charges</p>
-                  <p className="text-sm font-bold text-[#ef4444] font-mono">{fmt(activity.expenses)}</p>
+                  <p className="text-[11px] text-muted mb-0.5">Out / Charges</p>
+                  <p className="text-sm font-bold text-debt font-mono">{fmt(activity.expenses)}</p>
                 </div>
               )}
               {activity.income > 0 && activity.expenses > 0 && (
                 <div>
-                  <p className="text-[9px] text-[#444] mb-0.5">Net</p>
-                  <p className={`text-sm font-bold font-mono ${activity.income - activity.expenses >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
+                  <p className="text-[11px] text-muted mb-0.5">Net</p>
+                  <p className={`text-sm font-bold font-mono ${activity.income - activity.expenses >= 0 ? 'text-money' : 'text-debt'}`}>
                     {fmt(activity.income - activity.expenses)}
                   </p>
                 </div>
@@ -1295,26 +1029,26 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
 
   function AccountRow({ acct, isLiability, isLast }: { acct: NetWorthAccount; isLiability: boolean; isLast: boolean }) {
     const isExpanded = expandedAccount === acct.name;
-    const dotColor = isLiability ? 'bg-[#ef4444]' : 'bg-[#22c55e]';
-    const valColor = isLiability ? 'text-[#ef4444]' : 'text-[#22c55e]';
+    const dotColor = isLiability ? 'bg-debt' : 'bg-money';
+    const valColor = isLiability ? 'text-debt' : 'text-money';
     const meta = getAcctMeta(acct.name, isLiability, acct.limit ?? 0);
 
     return (
       <div>
         <div
-          className={`flex items-center px-4 py-3 gap-3 cursor-pointer active:bg-[#161616] transition-colors ${!isLast || isExpanded ? 'border-b border-[#1a1a1a]' : ''}`}
+          className={`flex items-center px-4 py-3 gap-3 cursor-pointer active:bg-surface-3 transition-colors ${!isLast || isExpanded ? 'border-b border-hairline' : ''}`}
           onClick={() => toggle(acct.name)}
         >
           <span className="text-sm flex-shrink-0">{meta.emoji}</span>
           <div className="flex-1 min-w-0">
-            <p className="text-sm text-[#ccc] truncate">{acct.name}</p>
-            <p className="text-[10px] text-[#444]">{meta.typeLabel}</p>
+            <p className="text-sm text-secondary truncate">{acct.name}</p>
+            <p className="text-[11px] text-muted">{meta.typeLabel}</p>
           </div>
-          <span className={`text-[10px] text-[#555] mr-1 flex-shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}>▾</span>
+          <span className={`text-[11px] text-muted mr-1 flex-shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}>▾</span>
           <p className={`text-sm font-semibold font-mono flex-shrink-0 ${valColor}`}>{fmt(acct.value)}</p>
         </div>
         {isExpanded && (
-          <div className={!isLast ? 'border-b border-[#1a1a1a]' : ''}>
+          <div className={!isLast ? 'border-b border-hairline' : ''}>
             <AccountDetail acct={acct} isLiability={isLiability} />
           </div>
         )}
@@ -1324,23 +1058,23 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
 
   return (
     <div className="space-y-4 animate-fadeIn">
-      <div className="rounded-2xl bg-gradient-to-br from-[#1a1000] to-[#111] border border-[#f0a050]/20 p-4">
-        <p className="text-[#f0a050]/60 text-sm mb-1">Net Worth</p>
-        <p className="text-[clamp(1.6rem,8vw,2.25rem)] font-bold text-white font-display tracking-tight break-words">{fmt(data.netWorth)}</p>
-        {data.asOf && <p className="text-[10px] text-[#555] mt-1 font-mono">as of {data.asOf}</p>}
+      <div className="rounded-2xl bg-gradient-to-br from-[#1a1000] to-[#111] border border-amber/20 p-4">
+        <p className="text-amber/60 text-sm mb-1">Net Worth</p>
+        <p className="t-num-hero text-white">{fmt(data.netWorth)}</p>
+        {data.asOf && <p className="text-[11px] text-muted mt-1 font-mono">as of {data.asOf}</p>}
         {isFiniteNumber(data.mahlonNetWorth) && (
           <div className="mt-3">
-            <p className="text-[10px] uppercase tracking-widest text-[#888]">Mahlon only</p>
-            <p className="text-lg font-bold text-[#22c55e] font-mono">{fmt(data.mahlonNetWorth)}</p>
+            <p className="text-[12px] uppercase tracking-widest text-transfer">Mahlon only</p>
+            <p className="text-lg font-bold text-money font-mono">{fmt(data.mahlonNetWorth)}</p>
           </div>
         )}
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="bg-white/5 rounded-xl p-3">
-            <p className="text-[#555] text-[10px]">Total Assets</p>
+            <p className="text-muted text-[11px]">Total Assets</p>
             <p className="text-white font-bold font-mono">{fmt(data.totalAssets)}</p>
           </div>
           <div className="bg-white/5 rounded-xl p-3">
-            <p className="text-[#555] text-[10px]">Total Liabilities</p>
+            <p className="text-muted text-[11px]">Total Liabilities</p>
             <p className="text-white font-bold font-mono">{fmt(data.totalLiabilities)}</p>
           </div>
         </div>
@@ -1375,7 +1109,7 @@ function NetWorthTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefres
 
 // ─── Credit Tab ───────────────────────────────────────────────────────────────
 
-function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDone: (epoch: number) => void }) {
+function CreditTab({ onRefresh, onRefreshDone, onLogScore }: { onRefresh: number; onRefreshDone: (epoch: number) => void; onLogScore: () => void }) {
   const [scores, setScores] = useState<CreditScore[]>([]);
   const [accounts, setAccounts] = useState<{ name: string; balance: number; limit: number }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1411,10 +1145,10 @@ function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
   }
 
   function scoreColor(s: number) {
-    if (s >= 750) return '#22c55e';
-    if (s >= 700) return '#f0a050';
+    if (s >= 750) return 'var(--green)';
+    if (s >= 700) return 'var(--amber)';
     if (s >= 650) return '#f59e0b';
-    return '#ef4444';
+    return 'var(--red)';
   }
   function scoreLabel(s: number) {
     if (s >= 800) return 'Exceptional';
@@ -1433,12 +1167,12 @@ function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
         <Card className="p-4 text-center">
           {latestScore ? (
             <>
-              <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2">Credit Score</p>
+              <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-2">Credit Score</p>
               <p className="text-[56px] font-extrabold leading-none" style={{ color: scoreColor(latestScore.score), fontFamily: 'system-ui' }}>
                 {latestScore.score}
               </p>
               <p className="text-sm font-semibold mt-1" style={{ color: scoreColor(latestScore.score) }}>{scoreLabel(latestScore.score)}</p>
-              <div className="flex flex-wrap justify-center gap-x-2 gap-y-1 mt-2 text-[10px] text-[#555]">
+              <div className="flex flex-wrap justify-center gap-x-2 gap-y-1 mt-2 text-[11px] text-muted">
                 <span>{latestScore.bureau}</span><span>·</span>
                 <span>{fmtDate(latestScore.score_date)}</span>
                 {latestScore.source && <><span>·</span><span>{latestScore.source}</span></>}
@@ -1446,20 +1180,23 @@ function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
             </>
           ) : (
             <div className="py-6">
-              <p className="text-sm text-[#888]">No scores yet</p>
-              <p className="text-[11px] text-[#555] mt-1">Tap Log Score to start tracking.</p>
+              <p className="text-sm text-transfer">No scores yet</p>
+              <p className="text-[11px] text-muted mt-1">Log a score to start tracking.</p>
             </div>
           )}
+          <button type="button" onClick={onLogScore} className="press mt-4 w-full rounded-xl border border-hairline py-2.5 text-sm font-semibold text-amber">
+            Log score
+          </button>
         </Card>
 
         {latestScore && (
           <Card className="p-4">
-            <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-3">Score Range</p>
+            <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-3">Score Range</p>
             <div className="relative h-3 rounded-full overflow-hidden" style={{ background: 'linear-gradient(to right, #ef4444 0%, #f59e0b 25%, #f0a050 50%, #22c55e 80%)' }}>
               <div className="absolute top-0 w-3 h-3 rounded-full bg-white border-2 border-[#111] shadow-lg"
                 style={{ left: `calc(${Math.min(Math.max((latestScore.score - 300) / 550, 0), 1) * 100}% - 6px)` }} />
             </div>
-            <div className="flex justify-between mt-1.5 text-[9px] text-[#444]">
+            <div className="flex justify-between mt-1.5 text-[11px] text-muted">
               <span>300 Poor</span><span>580</span><span>670</span><span>740</span><span>850 Exc.</span>
             </div>
           </Card>
@@ -1475,15 +1212,15 @@ function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
                 const util = lim > 0 ? (bal / lim) * 100 : 0;
                 const utilHigh = util > 30;
                 return (
-                  <div key={idx} className={`px-4 py-3 ${idx !== accounts.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
+                  <div key={idx} className={`px-4 py-3 ${idx !== accounts.length - 1 ? 'border-b border-hairline' : ''}`}>
                     <div className="flex items-center justify-between mb-1.5">
-                      <p className="text-sm text-[#ccc] truncate flex-1 mr-2">{acct.name}</p>
-                      <p className={`text-sm font-bold font-mono flex-shrink-0 ${utilHigh ? 'text-[#ef4444]' : 'text-[#22c55e]'}`}>{util.toFixed(1)}%</p>
+                      <p className="text-sm text-secondary truncate flex-1 mr-2">{acct.name}</p>
+                      <p className={`text-sm font-bold font-mono flex-shrink-0 ${utilHigh ? 'text-debt' : 'text-money'}`}>{util.toFixed(1)}%</p>
                     </div>
-                    <div className="h-[3px] bg-[#1a1a1a] rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full ${utilHigh ? 'bg-[#ef4444]' : 'bg-[#22c55e]'}`} style={{ width: `${Math.min(util, 100)}%` }} />
+                    <div className="h-[3px] bg-surface-3 rounded-full overflow-hidden">
+                      <div className={`h-full rounded-full ${utilHigh ? 'bg-debt' : 'bg-money'}`} style={{ width: `${Math.min(util, 100)}%` }} />
                     </div>
-                    <div className="flex justify-between gap-2 mt-1 text-[10px] text-[#555] min-w-0">
+                    <div className="flex justify-between gap-2 mt-1 text-[11px] text-muted min-w-0">
                       <span className="truncate">{fmt(bal)} used</span><span className="truncate text-right">{fmt(lim)} limit</span>
                     </div>
                   </div>
@@ -1499,21 +1236,21 @@ function CreditTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshD
             <Card className="overflow-hidden">
               {scores.map((score, idx) => (
                 <div key={score.id}>
-                  <div className={`flex items-center px-4 py-3 gap-3 cursor-pointer active:bg-[#161616] transition-colors ${idx !== scores.length - 1 || expandedId === score.id ? 'border-b border-[#1a1a1a]' : ''}`}
+                  <div className={`flex items-center px-4 py-3 gap-3 cursor-pointer active:bg-surface-3 transition-colors ${idx !== scores.length - 1 || expandedId === score.id ? 'border-b border-hairline' : ''}`}
                     onClick={() => setExpandedId(expandedId === score.id ? null : score.id)}>
                     <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: scoreColor(score.score) + '20' }}>
                       <span className="text-xs font-bold font-mono" style={{ color: scoreColor(score.score) }}>{score.score}</span>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm text-[#ccc]">{score.bureau}</p>
-                      <p className="text-[10px] text-[#444]">{fmtDate(score.score_date)}{score.source ? ` · ${score.source}` : ''}</p>
+                      <p className="text-sm text-secondary">{score.bureau}</p>
+                      <p className="text-[11px] text-muted">{fmtDate(score.score_date)}{score.source ? ` · ${score.source}` : ''}</p>
                     </div>
-                    <span className="text-[10px] font-semibold flex-shrink-0" style={{ color: scoreColor(score.score) }}>{scoreLabel(score.score)}</span>
+                    <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: scoreColor(score.score) }}>{scoreLabel(score.score)}</span>
                   </div>
                   {expandedId === score.id && (
-                    <div className={`px-4 py-3 bg-[#0d0d0d] flex items-center gap-3 ${idx !== scores.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
-                      {score.notes ? <p className="flex-1 text-[11px] text-[#555] italic">{score.notes}</p> : <div className="flex-1" />}
-                      <button onClick={() => setDeleteId(score.id)} className="text-xs font-semibold text-[#ef4444] active:opacity-70 px-3 py-2 rounded-lg bg-[#ef4444]/10">Delete</button>
+                    <div className={`px-4 py-3 bg-surface flex items-center gap-3 ${idx !== scores.length - 1 ? 'border-b border-hairline' : ''}`}>
+                      {score.notes ? <p className="flex-1 text-[11px] text-muted italic">{score.notes}</p> : <div className="flex-1" />}
+                      <button onClick={() => setDeleteId(score.id)} className="text-xs font-semibold text-debt active:opacity-70 px-3 py-2 rounded-lg bg-debt/10">Delete</button>
                     </div>
                   )}
                 </div>
@@ -1561,21 +1298,21 @@ function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
       
       {summary && (
         <Card className="p-4">
-          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Members 1st HELOC</p>
-          <p className="text-2xl font-bold text-[#ef4444] font-mono mt-1 tracking-tight break-words">{fmt(summary.balance)}</p>
-          <p className="text-[10px] text-[#555] mt-1 font-mono break-words">
+          <p className="text-[12px] font-semibold text-muted uppercase tracking-widest">Members 1st HELOC</p>
+          <p className="text-2xl font-bold text-debt font-mono mt-1 tracking-tight break-words">{fmt(summary.balance)}</p>
+          <p className="text-[11px] text-muted mt-1 font-mono break-words">
             {summary.apr != null ? `${summary.apr.toFixed(2)}% APR` : 'APR unavailable'}
             {summary.creditLimit != null ? ` · limit ${fmt(summary.creditLimit)}` : ''}
             {summary.asOf ? ` · ${summary.asOf}` : ''}
           </p>
           <div className="grid grid-cols-2 gap-3 mt-3">
             <div>
-              <p className="text-[10px] text-[#555]">Mahlon share</p>
+              <p className="text-[11px] text-muted">Mahlon share</p>
               <p className="text-sm font-mono text-white">{fmt(summary.mahlonHelocShare)}</p>
             </div>
             <div>
-              <p className="text-[10px] text-[#555]">Bree share</p>
-              <p className="text-sm font-mono text-[#888]">{fmt(summary.breeHelocShare)}</p>
+              <p className="text-[11px] text-muted">Bree share</p>
+              <p className="text-sm font-mono text-transfer">{fmt(summary.breeHelocShare)}</p>
             </div>
           </div>
         </Card>
@@ -1584,9 +1321,9 @@ function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
       <HELOCInterestShield refreshToken={onRefresh} />
 
       {transactions.length === 0 ? (
-        <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] px-4 py-8 text-center">
-          <p className="text-sm text-[#888]">No HELOC transactions yet</p>
-          <p className="text-[11px] text-[#555] mt-1">Pull down to refresh.</p>
+        <div className="rounded-2xl bg-surface-2 border border-hairline px-4 py-8 text-center">
+          <p className="text-sm text-transfer">No HELOC transactions yet</p>
+          <p className="text-[11px] text-muted mt-1">Pull down to refresh.</p>
         </div>
       ) : (
         <div>
@@ -1594,27 +1331,27 @@ function HelocTab({ onRefresh, onRefreshDone }: { onRefresh: number; onRefreshDo
           <Card className="overflow-hidden">
             {transactions.map((tx, idx) => {
               const isPayment = tx.transaction_type === 'payment';
-              const color = isPayment ? '#22c55e' : '#ef4444';
+              const color = isPayment ? 'var(--green)' : 'var(--red)';
               const bree = (tx.owner || '').trim().toLowerCase() === 'bree';
               return (
-                <div key={tx.id} className={`flex items-start px-4 py-3 gap-3 min-w-0 ${idx !== transactions.length - 1 ? 'border-b border-[#1a1a1a]' : ''}`}>
+                <div key={tx.id} className={`flex items-start px-4 py-3 gap-3 min-w-0 ${idx !== transactions.length - 1 ? 'border-b border-hairline' : ''}`}>
                   <div className="shrink-0 w-[4.75rem] flex flex-col items-start gap-1">
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: color + '20', color }}>
+                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: color + '20', color }}>
                       {isPayment ? 'Payment' : 'Draw'}
                     </span>
                     {tx.pending && (
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#f0a050]/15 text-[#f0a050]">Pending</span>
+                      <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber/15 text-amber">Pending</span>
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-[#ccc] truncate">{tx.description || (isPayment ? 'Payment' : 'Draw')}</p>
-                    <p className="text-[10px] text-[#444] truncate">
+                    <p className="text-sm text-secondary truncate">{tx.description || (isPayment ? 'Payment' : 'Draw')}</p>
+                    <p className="text-[11px] text-muted truncate">
                       {fmtDate(tx.transaction_date)}
                       {bree ? ' · Bree' : ''}
                       {Number.isFinite(tx.running_balance) ? ` · bal ${fmt(tx.running_balance)}` : ''}
                     </p>
                   </div>
-                  <p className="text-sm font-semibold font-mono shrink-0" style={{ color }}>{fmtSigned(tx.amount)}</p>
+                  <p className="text-sm font-semibold font-mono shrink-0" style={{ color }}>{fmt(tx.amount)}</p>
                 </div>
               );
             })}
@@ -1674,26 +1411,26 @@ function SubscriptionsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onR
     const isExpanded = expandedId === sub.id;
     return (
       <div>
-        <div className="flex items-center px-4 py-3 gap-3 cursor-pointer active:bg-[#161616] transition-colors border-b border-[#1a1a1a]"
+        <div className="flex items-center px-4 py-3 gap-3 cursor-pointer active:bg-surface-3 transition-colors border-b border-hairline"
           onClick={() => setExpandedId(isExpanded ? null : sub.id)}>
           <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor(sub.category) }} />
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-[#ccc] truncate">{sub.name}</p>
-            <p className="text-[10px] text-[#444]">{cycleLabel(sub.billing_cycle)}{sub.next_charge_date ? ` · next ${fmtDate(sub.next_charge_date)}` : ''}</p>
+            <p className="text-sm font-medium text-secondary truncate">{sub.name}</p>
+            <p className="text-[11px] text-muted">{cycleLabel(sub.billing_cycle)}{sub.next_charge_date ? ` · next ${fmtDate(sub.next_charge_date)}` : ''}</p>
           </div>
           <div className="text-right flex-shrink-0">
-            <p className="text-sm font-semibold text-[#f0a050] font-mono">{fmt(parseFloat(String(sub.amount)))}</p>
-            {sub.billing_cycle !== 'monthly' && <p className="text-[9px] text-[#444] font-mono">{fmt(monthly)}/mo</p>}
+            <p className="text-sm font-semibold text-amber font-mono">{fmt(parseFloat(String(sub.amount)))}</p>
+            {sub.billing_cycle !== 'monthly' && <p className="text-[11px] text-muted font-mono">{fmt(monthly)}/mo</p>}
           </div>
         </div>
         {isExpanded && (
-          <div className="px-4 py-3 bg-[#0d0d0d] flex items-center gap-3 border-b border-[#1a1a1a]">
-            {sub.notes ? <p className="flex-1 text-[11px] text-[#555] italic truncate">{sub.notes}</p> : <div className="flex-1" />}
+          <div className="px-4 py-3 bg-surface flex items-center gap-3 border-b border-hairline">
+            {sub.notes ? <p className="flex-1 text-[11px] text-muted italic truncate">{sub.notes}</p> : <div className="flex-1" />}
             <button onClick={() => handleToggle(sub)} disabled={togglingId === sub.id}
-              className="text-xs font-semibold text-[#f0a050] active:opacity-70 px-3 py-2 rounded-lg bg-[#f0a050]/10 disabled:opacity-40">
+              className="text-xs font-semibold text-amber active:opacity-70 px-3 py-2 rounded-lg bg-amber/10 disabled:opacity-40">
               {togglingId === sub.id ? '…' : sub.is_active ? 'Deactivate' : 'Activate'}
             </button>
-            <button onClick={() => setDeleteId(sub.id)} className="text-xs font-semibold text-[#ef4444] active:opacity-70 px-3 py-2 rounded-lg bg-[#ef4444]/10">Delete</button>
+            <button onClick={() => setDeleteId(sub.id)} className="text-xs font-semibold text-debt active:opacity-70 px-3 py-2 rounded-lg bg-debt/10">Delete</button>
           </div>
         )}
       </div>
@@ -1706,15 +1443,15 @@ function SubscriptionsTab({ onRefresh, onRefreshDone }: { onRefresh: number; onR
     <>
       <div className="space-y-4 animate-fadeIn">
         <Card className="p-4">
-          <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-3">Active Subscriptions</p>
+          <p className="text-[12px] font-semibold text-muted uppercase tracking-widest mb-3">Active Subscriptions</p>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div><p className="text-[10px] text-[#444] mb-0.5">Monthly</p><p className="text-base font-bold text-[#f0a050] font-mono">{fmt(monthlyTotal)}</p></div>
-            <div><p className="text-[10px] text-[#444] mb-0.5">Annual</p><p className="text-base font-bold text-white font-mono">{fmt(annualTotal)}</p></div>
-            <div><p className="text-[10px] text-[#444] mb-0.5">Count</p><p className="text-base font-bold text-white">{activeSubs.length}</p></div>
+            <div><p className="text-[12px] text-muted mb-0.5">Monthly</p><p className="text-base font-bold text-amber font-mono">{fmt(monthlyTotal)}</p></div>
+            <div><p className="text-[11px] text-muted mb-0.5">Annual</p><p className="text-base font-bold text-white font-mono">{fmt(annualTotal)}</p></div>
+            <div><p className="text-[11px] text-muted mb-0.5">Count</p><p className="text-base font-bold text-white">{activeSubs.length}</p></div>
           </div>
         </Card>
         {subs.length === 0 ? (
-          <div className="text-center py-12 text-[#333] text-sm">No subscriptions logged — tap Add Sub to start</div>
+          <div className="text-center py-12 text-muted text-sm">No subscriptions logged — tap Add Sub to start</div>
         ) : (
           <>
             {activeSubs.length > 0 && <div><SectionLabel>Active</SectionLabel><Card className="overflow-hidden">{activeSubs.map(sub => <SubRow key={sub.id} sub={sub} />)}</Card></div>}
@@ -1741,6 +1478,7 @@ function FinancePageInner() {
   const [txSearch, setTxSearch] = useState('');
   const [txCategory, setTxCategory] = useState('All');
   const [txCategories, setTxCategories] = useState<string[]>(['All']);
+  const [subscriptionCount, setSubscriptionCount] = useState<number | null>(null);
 
   // ── Log Score modal ──────────────────────────────────────────────────────
   const [showAddScore, setShowAddScore] = useState(false);
@@ -1791,8 +1529,25 @@ function FinancePageInner() {
     });
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    freshFetch('/api/finance/subscriptions', { fresh: refreshCount > 0 })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active) return;
+        const rows = Array.isArray(data?.subscriptions) ? data.subscriptions : [];
+        setSubscriptionCount(rows.length);
+      })
+      .catch(() => { if (active) setSubscriptionCount(0); });
+    return () => { active = false; };
+  }, [refreshCount]);
+
+  useEffect(() => {
+    if (subscriptionCount === 0 && activeTab === 'subscriptions') setActiveTab('overview');
+  }, [subscriptionCount, activeTab]);
+
   if (status === 'loading') return <div className="min-h-screen flex items-center justify-center bg-black"><Spinner /></div>;
-  if (!session) return <div className="min-h-screen flex items-center justify-center bg-black"><p className="text-[#555]">Please sign in</p></div>;
+  if (!session) return <div className="min-h-screen flex items-center justify-center bg-black"><p className="text-muted">Please sign in</p></div>;
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -1802,42 +1557,22 @@ function FinancePageInner() {
     { id: 'networth', label: 'Net Worth' },
     { id: 'credit', label: 'Credit' },
     { id: 'heloc', label: 'HELOC' },
+    ...((subscriptionCount ?? 0) > 0 || (subscriptionCount === null && activeTab === 'subscriptions')
+      ? [{ id: 'subscriptions' as Tab, label: 'Subscriptions' }]
+      : []),
   ];
 
-  const headerButtonLabel = activeTab === 'credit' ? 'Log Score' : 'Refresh';
-
   return (
-    <div className="fixed inset-0 bg-black flex flex-col overflow-hidden select-none" style={{ fontFamily: 'var(--font-dm), sans-serif' }}>
+    <div className="fixed inset-0 bg-black flex flex-col overflow-hidden select-none">
 
-      {/* Header */}
-      <div className="flex-shrink-0 bg-black border-b border-[#1a1a1a] z-40">
-        <div className="pt-14 px-4">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h1 className="text-xl font-bold text-white font-display">Finance</h1>
-              {syncing && (
-                <div className="flex items-center gap-1.5 text-[10px] text-[#f0a050] mt-0.5">
-                  <div className="w-2.5 h-2.5 border-2 border-[#f0a050] border-t-transparent rounded-full animate-spin" />
-                  Refreshing…
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (navigator.vibrate) navigator.vibrate(8);
-                if (activeTab === 'credit') { setScoreForm(f => ({ ...f, date: today })); setShowAddScore(true); }
-                else if (!syncing) { handleRefresh(); }
-              }}
-              className="text-sm font-semibold text-[#f0a050] active:opacity-70 transition-opacity px-2 py-1"
-            >
-              {syncing && activeTab !== 'credit' ? 'Refreshing…' : headerButtonLabel}
-            </button>
-          </div>
-          <div className="flex gap-0 overflow-x-auto scrollbar-hide">
+      <div className="flex-shrink-0 bg-black border-b border-hairline z-40">
+        <div className="pt-14 px-4 pb-3">
+          <h1 className="t-title text-white">Finance</h1>
+          {syncing ? <p className="t-micro mt-1 text-amber">Refreshing…</p> : null}
+          <div className="mt-3 flex gap-1 overflow-x-auto scrollbar-hide rounded-xl bg-surface-2 p-1">
             {tabs.map(tab => (
               <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
-                className={`flex-shrink-0 px-4 py-2.5 text-sm font-medium border-b-2 transition-all ${activeTab === tab.id ? 'border-[#f0a050] text-[#f0a050]' : 'border-transparent text-[#555]'}`}>
+                className={`press flex-shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium ${activeTab === tab.id ? 'bg-surface-3 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]' : 'text-muted'}`}>
                 {tab.label}
               </button>
             ))}
@@ -1846,12 +1581,12 @@ function FinancePageInner() {
         {activeTab === 'transactions' && (
           <div className="bg-black px-4 pt-3 pb-3 space-y-2">
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#333] text-sm">🔍</span>
+              <Search size={16} strokeWidth={ICON_STROKE} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <input type="text" placeholder="Search transactions…" value={txSearch}
                 onChange={e => setTxSearch(e.target.value)}
-                className="w-full pl-8 pr-9 py-2.5 rounded-xl bg-[#111] border border-[#1a1a1a] text-base text-[#ccc] placeholder-[#333] outline-none focus:border-[#f0a050]" />
+                className="w-full pl-8 pr-9 py-2.5 rounded-xl bg-surface-2 border border-hairline text-base text-secondary placeholder-muted outline-none focus:border-amber" />
               {txSearch && (
-                <button type="button" onClick={() => setTxSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#555] text-sm active:text-white">✕</button>
+                <button type="button" onClick={() => setTxSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted text-sm active:text-white">✕</button>
               )}
             </div>
             <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
@@ -1859,8 +1594,8 @@ function FinancePageInner() {
                 <button key={cat || 'blank'} type="button" onClick={() => setTxCategory(cat)}
                   className={`flex-shrink-0 text-[11px] font-semibold px-3 py-1.5 rounded-full border transition-colors ${
                     txCategory === cat
-                      ? 'bg-[#f0a050]/15 border-[#f0a050]/40 text-[#f0a050]'
-                      : 'bg-[#111] border-[#1a1a1a] text-[#555]'
+                      ? 'bg-amber/15 border-amber/40 text-amber'
+                      : 'bg-surface-2 border-hairline text-muted'
                   }`}>
                   {cat || 'Transfer'}
                 </button>
@@ -1874,7 +1609,7 @@ function FinancePageInner() {
       <div className="flex-1 overflow-hidden relative bg-black">
         <div className="h-full overflow-y-auto overflow-x-hidden overscroll-contain px-4 pt-4 pb-24 scrollbar-hide">
           <PullToRefresh onRefresh={handleRefresh}>
-            {activeTab === 'overview' && <OverviewTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} onNavigateRow={id => setActiveTab(id)} />}
+            {activeTab === 'overview' && <FinanceOverview onRefresh={refreshCount} onRefreshDone={onRefreshDone} onNavigate={(id) => setActiveTab(id as Tab)} />}
             {activeTab === 'budget' && <BudgetTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
             {activeTab === 'transactions' && (
               <TransactionsTab
@@ -1887,8 +1622,9 @@ function FinancePageInner() {
             )}
             {activeTab === 'bills' && <BillsTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
             {activeTab === 'networth' && <NetWorthTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
-            {activeTab === 'credit' && <CreditTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
+            {activeTab === 'credit' && <CreditTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} onLogScore={() => { setScoreForm(f => ({ ...f, date: today })); setShowAddScore(true); }} />}
             {activeTab === 'heloc' && <HelocTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
+            {activeTab === 'subscriptions' && <SubscriptionsTab onRefresh={refreshCount} onRefreshDone={onRefreshDone} />}
           </PullToRefresh>
         </div>
       </div>
@@ -1898,7 +1634,7 @@ function FinancePageInner() {
           title="Log Credit Score"
           onClose={() => setShowAddScore(false)}
           headerRight={
-            <button type="button" onClick={handleAddScore} disabled={scoreSaving} className="text-base font-semibold text-[#f0a050] disabled:opacity-40">
+            <button type="button" onClick={handleAddScore} disabled={scoreSaving} className="text-base font-semibold text-amber disabled:opacity-40">
               {scoreSaving ? 'Saving…' : 'Save'}
             </button>
           }

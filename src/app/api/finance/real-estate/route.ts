@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { helocBalance, normName } from '@/lib/financeSheet';
-import { readWorkbook } from '@/lib/financeRead';
+import { readEquityHistory, readWorkbook } from '@/lib/financeRead';
 import { freshRequested, NO_STORE_HEADERS } from '@/lib/noStore';
 
 export const dynamic = 'force-dynamic';
@@ -21,15 +21,22 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Finance sheet is unavailable' }, { status: 502 });
   }
 
-  const find = (needle: string) => {
-    const hit = latest.accounts.find((account) => normName(account.name).includes(needle));
-    return hit ? hit.value : 0;
+  const find = (needle: string, skip?: string) => {
+    const hit = latest.accounts.find((account) => {
+      const name = normName(account.name);
+      if (skip && name.includes(skip)) return false;
+      return name.includes(needle);
+    });
+    return hit ? Math.abs(hit.value) : null;
   };
 
+  const equityHistory = await readEquityHistory(book);
+
   return NextResponse.json({
-    homeValue: find('home'),
+    homeValue: find('home', 'equity'),
     helocBalance: helocBalance(book),
     primaryMortgage: find('mortgage'),
     lastUpdated: latest.date,
+    equityHistory,
   }, { headers: NO_STORE_HEADERS });
 }

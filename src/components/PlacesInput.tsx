@@ -91,7 +91,7 @@ export default function PlacesInput({
   return (
     <div className="min-w-0 border-b border-white/10 last:border-b-0">
       <div className="flex min-w-0 items-center gap-3 px-4 py-3">
-        <span className="w-28 shrink-0 text-sm leading-tight text-[#888]">{label}</span>
+        <span className="w-28 shrink-0 text-sm leading-tight text-transfer">{label}</span>
         <div className="relative min-w-0 flex-1">
           <input
             type="text"
@@ -107,7 +107,7 @@ export default function PlacesInput({
             onClick={triggerGPS}
             disabled={locating}
             aria-label={locating ? 'Locating' : 'Auto-Locate'}
-            className="absolute right-0 top-1/2 -translate-y-1/2 text-[#f0a050] disabled:opacity-40"
+            className="absolute right-0 top-1/2 -translate-y-1/2 text-amber disabled:opacity-40"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <circle cx="12" cy="12" r="3" />
@@ -129,8 +129,8 @@ export default function PlacesInput({
               }}
               className="w-full min-w-0 border-b border-white/10 px-4 py-2.5 text-left text-base last:border-0 active:bg-white/5"
             >
-              <span className="mr-2 text-[#f0a050]">📍</span>
-              <span className="text-[#ccc]">{p.description}</span>
+              <span className="mr-2 text-amber">📍</span>
+              <span className="text-secondary">{p.description}</span>
             </button>
           ))}
         </div>

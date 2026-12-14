@@ -1,389 +1,156 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  Activity,
+  CalendarDays,
+  CheckSquare,
+  CloudSun,
+  Fuel,
+  LineChart,
+  Wallet,
+} from 'lucide-react';
 import PullToRefresh from '@/components/PullToRefresh';
-import NewsCard from '@/components/command-center/NewsCard';
 import FuelLogForm from '@/components/FuelLogForm';
+import { Card } from '@/components/ui/Card';
+import { Sparkline, type ChartPoint } from '@/components/ui/Chart';
+import { CountUp } from '@/components/ui/CountUp';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ICON_STROKE } from '@/components/ui/icons';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { clearStoragePrefix, freshFetch } from '@/lib/freshFetch';
-import { formatEasternMonthDay, formatEasternWeekday } from '@/lib/dates';
+import { analyzeFuel } from '@/lib/fuelStats';
+import { money, signedMoney } from '@/lib/money';
 
-const CC_CARDS = ['health', 'finance', 'investments', 'calendar', 'tasks', 'vehicle', 'weather', 'news'] as const;
+const CC_CARDS = ['networth', 'health', 'cash', 'investments', 'fuel', 'calendar', 'tasks', 'weather'] as const;
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function fmt(n: number) {
-  const value = Number(n);
-  if (!Number.isFinite(value)) return '—';
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+function easternToday() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' });
 }
-function billAmountLabel(bill: { amount?: number | null; amount_type?: string | null; auto_amount?: boolean }): string {
-  const type = String(bill.amount_type || '').toLowerCase();
-  const amount = typeof bill.amount === 'number' ? bill.amount : Number(bill.amount);
-  if (bill.auto_amount && amount > 0) return fmt(amount);
-  if (type.startsWith('var') || !amount) return type === 'payroll' ? 'Payroll' : 'Varies';
-  return fmt(amount);
+
+function getGreeting() {
+  const hour = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/New_York' }));
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 }
-function readCcFinance(): {cf:{income:number;expenses:number;net:number}|null;bills:any[]}|null {
+
+function formatDay() {
+  return new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'America/New_York',
+  });
+}
+
+function daysUntil(date: string) {
+  const today = easternToday();
+  const [y, m, d] = today.split('-').map(Number);
+  const [yy, mm, dd] = date.slice(0, 10).split('-').map(Number);
+  const a = Date.UTC(y, m - 1, d);
+  const b = Date.UTC(yy, mm - 1, dd);
+  return Math.round((b - a) / 86400000);
+}
+
+function dueLabel(date: string) {
+  const days = daysUntil(date);
+  if (days < 0) return `${Math.abs(days)} days overdue`;
+  if (days === 0) return 'Due today';
+  if (days === 1) return 'Due tomorrow';
+  return `Due in ${days} days`;
+}
+
+function readJson<T>(key: string, check: (value: unknown) => value is T): T | null {
   try {
-    const raw=localStorage.getItem('cc_finance_v3');
-    if(!raw) return null;
-    const parsed=JSON.parse(raw);
-    if(!parsed||typeof parsed!=='object'||!Array.isArray(parsed.bills)) return null;
-    if(parsed.cf!=null && (!Number.isFinite(parsed.cf.income)||!Number.isFinite(parsed.cf.expenses)||!Number.isFinite(parsed.cf.net))) return null;
-    if(!parsed.bills.every((b:any)=>b&&typeof b.name==='string'&&Number.isFinite(Number(b.amount)))) return null;
-    return parsed;
-  } catch { return null; }
-}
-function getGreeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
-function formatDay() { return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); }
-function daysUntil(d: string | null | undefined): number | null { if (!d) return null; const now = new Date(); now.setHours(0,0,0,0); return Math.round((new Date(d+'T00:00:00').getTime()-now.getTime())/86400000); }
-function dueDateColor(days: number | null): string { if (days===null) return '#555'; if (days<0) return '#ef4444'; if (days<=14) return '#f0a050'; if (days<=30) return '#f59e0b'; return '#22c55e'; }
-function fmtShort(d: string) { return new Date(d+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}); }
-
-function weatherIcon(code: number, hour: number): string {
-  const c = Number(code); const isDay = hour>=6&&hour<20;
-  if (c===113) return isDay?'☀️':'🌙';
-  if (c===116) return isDay?'⛅':'☁️';
-  if ([119,122].includes(c)) return '☁️';
-  if ([143,248,260].includes(c)) return '🌫️';
-  if ([176,263,266,293,296,353].includes(c)) return '🌦️';
-  if ([185,281,284,299,302,305,308,311,314,356,359].includes(c)) return '🌧️';
-  if ([200,386,389,392,395].includes(c)) return '⛈️';
-  if ([227,230,323,326,329,332,335,338,350,362,365,368,371,374,377].includes(c)) return '🌨️';
-  return isDay?'⛅':'🌙';
-}
-
-// ─── Activity Rings ───────────────────────────────────────────────────────────
-
-function ActivityRings({ calories, minutes, standHours }: { calories:number; minutes:number; standHours:number }) {
-  const rings=[{r:48,value:calories,goal:500,color:'#ef4444'},{r:34,value:minutes,goal:30,color:'#22c55e'},{r:20,value:standHours,goal:12,color:'#60a5fa'}];
-  return (
-    <svg width={110} height={110} viewBox="0 0 110 110" className="flex-shrink-0">
-      {rings.map(({r,value,goal,color})=>{
-        const circ=2*Math.PI*r; const pct=Math.min(Math.max(value/goal,0),1);
-        return (<g key={r}><circle cx={55} cy={55} r={r} fill="none" stroke={color} strokeWidth={9} opacity={0.15}/>{value>0&&<circle cx={55} cy={55} r={r} fill="none" stroke={color} strokeWidth={9} strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ*(1-pct)} strokeLinecap="round" transform="rotate(-90 55 55)"/>}</g>);
-      })}
-    </svg>
-  );
-}
-
-// ─── Section Label ────────────────────────────────────────────────────────────
-
-function SectionLabel({children}: {children: React.ReactNode}) {
-  return <p className="text-[10px] font-semibold text-[#444] uppercase tracking-widest px-1">{children}</p>;
-}
-
-// ─── Health Card ──────────────────────────────────────────────────────────────
-
-function HealthCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
-  const router = useRouter();
-  const [data,setData]=useState<any>(null);
-  const [ready,setReady]=useState(false);
-  useEffect(()=>{
-    let active = true;
-    const fresh = refreshCount > 0;
-    if (!fresh) { try{const c=localStorage.getItem('cc_health_v2');if(c){setData(JSON.parse(c));setReady(true);}}catch{} }
-    freshFetch('/api/health/latest', { fresh }).then(r=>r.json()).then(d=>{
-      if (!active) return;
-      const log=d.log||null;
-      const next=log?{...log,asOf:d.asOf??log.log_date??null,isToday:d.isToday===true}:null;
-      setData(next);try{localStorage.setItem('cc_health_v2',JSON.stringify(next));}catch{}
-    }).catch(()=>{}).finally(()=>{ if (!active) return; setReady(true); if (fresh) onDone(refreshCount, 'health'); });
-    return () => { active = false; };
-  },[refreshCount, onDone]);
-  const steps=data?.steps??0;
-  const cal=data?.active_calories??0;
-  const active=data?.exercise_minutes??data?.activity_minutes??0;
-  const stand=data?.stand_hours??0;
-  const hr=Math.round(parseFloat(String(data?.heart_rate_avg??data?.resting_heart_rate??0)));
-  const stepPct=Math.min((steps/10000)*100,100);
-  const day=data?.asOf||data?.log_date||'';
-  const dateStr=day?(data?.isToday===false?`As of ${formatEasternWeekday(day)}`:formatEasternMonthDay(day)):'';
-  if (!ready && !data) {
-    return (
-      <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 animate-pulse">
-        <div className="h-3 w-28 bg-[#1a1a1a] rounded mb-4" />
-        <div className="flex items-center gap-4">
-          <div className="w-[110px] h-[110px] rounded-full bg-[#1a1a1a] shrink-0" />
-          <div className="flex-1 space-y-2">
-            <div className="h-4 bg-[#1a1a1a] rounded" />
-            <div className="h-4 bg-[#1a1a1a] rounded w-4/5" />
-            <div className="h-3 bg-[#1a1a1a] rounded w-2/3" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div onClick={()=>{router.push('/health')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2"><span className="text-sm">❤️</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Today's Activity</span></div>
-        {dateStr&&<span className="text-[9px] text-[#333] bg-[#1a1a1a] px-2 py-0.5 rounded-full">{dateStr}</span>}
-      </div>
-      <div className="flex items-center gap-4">
-        <ActivityRings calories={cal} minutes={active} standHours={stand}/>
-        <div className="flex-1 min-w-0">
-          <div className="grid grid-cols-3 gap-1 mb-3">
-            {[{val:cal>0?cal.toLocaleString():'—',unit:'cal',label:'Move',color:'#ef4444'},{val:active>0?`${active}`:'—',unit:'min',label:'Exercise',color:'#22c55e'},{val:stand>0?`${stand}`:'—',unit:'hrs',label:'Stand',color:'#60a5fa'}].map(({val,unit,label,color})=>(
-              <div key={label} className="text-center">
-                <p className="text-base font-extrabold leading-none" style={{color}}>{val}</p>
-                <p className="text-[8px] text-[#444] mt-0.5">{unit}</p>
-                <p className="text-[8px] text-[#333] uppercase tracking-wider">{label}</p>
-              </div>
-            ))}
-          </div>
-          <div>
-            <div className="flex justify-between mb-1"><span className="text-[9px] text-[#555]">{steps>0?steps.toLocaleString():'—'} steps</span><span className="text-[9px] text-[#333]">10k</span></div>
-            <div className="h-[3px] bg-[#1a1a1a] rounded-full overflow-hidden"><div className="h-full bg-[#60a5fa] rounded-full" style={{width:`${stepPct}%`}}/></div>
-          </div>
-          {hr>0&&<div className="flex items-center gap-1 mt-2"><span className="text-[#f87171] text-xs">♥</span><span className="text-sm font-bold text-[#888] font-mono">{hr}</span><span className="text-[9px] text-[#444]">BPM</span></div>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Finance Row ──────────────────────────────────────────────────────────────
-
-function FinanceRow({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
-  const router = useRouter();
-  const [cf,setCf]=useState<any>(null); const [bills,setBills]=useState<any[]>([]);
-  const [ready,setReady]=useState(false);
-  useEffect(()=>{
-    let active = true;
-    const fresh = refreshCount > 0;
-    if (!fresh) {
-      const cached=readCcFinance();
-      if(cached){setCf(cached.cf);setBills(cached.bills);setReady(true);}
-      else{try{localStorage.removeItem('cc_finance_v2');localStorage.removeItem('cc_finance_v3');}catch{}}
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!check(parsed)) {
+      localStorage.removeItem(key);
+      return null;
     }
-    Promise.all([
-      freshFetch('/api/finance/cash-flow', { fresh }).then(r=>r.json()),
-      freshFetch('/api/finance/bills', { fresh }).then(r=>r.json()),
-    ]).then(([cfData,blData])=>{
-      if (!active) return;
-      const ym=new Date().toLocaleDateString('sv-SE',{timeZone:'America/New_York'}).slice(0,7);
-      const cur=cfData.months?.find((m:any)=>m.rawHeader===ym);
-      const newCf=cur&&Number.isFinite(cur.income)&&Number.isFinite(cur.net)?{income:cur.income,expenses:(cur.essentials||0)+(cur.discretionary||0),net:cur.net}:null;
-      const newBills=(Array.isArray(blData.bills)?blData.bills:[]).filter((b:any)=>b&&typeof b.name==='string'&&Number.isFinite(Number(b.amount)));
-      setCf(newCf);setBills(newBills);
-      try{localStorage.setItem('cc_finance_v3',JSON.stringify({cf:newCf,bills:newBills}));}catch{}
-    }).catch(()=>{}).finally(()=>{ if (!active) return; setReady(true); if (fresh) onDone(refreshCount, 'finance'); });
-    return () => { active = false; };
-  },[refreshCount, onDone]);
-  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/New_York'});
-  const [y,m,d]=today.split('-').map(Number);
-  const endUtc=new Date(Date.UTC(y,m-1,d+7));
-  const in7=`${endUtc.getUTCFullYear()}-${String(endUtc.getUTCMonth()+1).padStart(2,'0')}-${String(endUtc.getUTCDate()).padStart(2,'0')}`;
-  const dueSoon=bills.filter(b=>b.due_date&&b.due_date>=today&&b.due_date<=in7);
-  const dueTotal=dueSoon.reduce((s,b)=>s+Math.abs(b.amount||0),0);
-  if (!ready) {
-    return (
-      <div className="grid grid-cols-2 gap-3">
-        {[0, 1].map((i) => (
-          <div key={i} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 animate-pulse space-y-2">
-            <div className="h-3 w-16 bg-[#1a1a1a] rounded" />
-            <div className="h-4 bg-[#1a1a1a] rounded" />
-            <div className="h-4 bg-[#1a1a1a] rounded w-4/5" />
-            <div className="h-4 bg-[#1a1a1a] rounded w-2/3" />
-          </div>
-        ))}
-      </div>
-    );
+    return parsed;
+  } catch {
+    return null;
   }
+}
+
+type NetWorthCache = { netWorth: number; asOf: string | null; points: ChartPoint[] };
+type CashCache = { net: number | null; income: number | null; expenses: number | null; next: { name: string; due: string; amount: number } | null };
+type InvestCache = { totalValue: number; dailyChange: number | null; dailyChangePct: number | null };
+type FuelCache = { mpg: number | null; yearSpend: number; name: string };
+type HealthCache = { steps: number; calories: number; minutes: number };
+type TodayEvent = { title: string; when: string; sort: string };
+type TodayTask = { title: string };
+
+function isNetWorth(value: unknown): value is NetWorthCache {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as NetWorthCache;
+  return Number.isFinite(row.netWorth) && Array.isArray(row.points) && row.points.every((p) => p && typeof p.date === 'string' && Number.isFinite(p.value));
+}
+function isCash(value: unknown): value is CashCache {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as CashCache;
+  if (row.net != null && !Number.isFinite(row.net)) return false;
+  if (row.next && (typeof row.next.name !== 'string' || typeof row.next.due !== 'string')) return false;
+  return true;
+}
+function isInvest(value: unknown): value is InvestCache {
+  if (!value || typeof value !== 'object') return false;
+  return Number.isFinite((value as InvestCache).totalValue);
+}
+function isFuel(value: unknown): value is FuelCache {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as FuelCache;
+  return (row.mpg == null || Number.isFinite(row.mpg)) && Number.isFinite(row.yearSpend) && typeof row.name === 'string';
+}
+function isHealth(value: unknown): value is HealthCache {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as HealthCache;
+  return [row.steps, row.calories, row.minutes].every((n) => Number.isFinite(n));
+}
+
+function Tile({
+  icon: Icon,
+  label,
+  onClick,
+  children,
+}: {
+  icon: typeof Activity;
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="grid grid-cols-2 gap-3">
-      <div onClick={()=>{router.push('/finance?tab=budget')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer min-w-0">
-        <div className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2">Cash Flow</div>
-        {cf?(<div className="space-y-1.5">{[{label:'Income',val:cf.income,color:'text-[#22c55e]'},{label:'Expenses',val:cf.expenses,color:'text-[#ef4444]'},{label:'Net',val:cf.net,color:cf.net>=0?'text-[#22c55e]':'text-[#ef4444]'}].map(({label,val,color})=>(<div key={label}><div className="flex justify-between items-center gap-2 min-w-0"><span className="text-[10px] text-[#555] shrink-0">{label}</span><span className={`text-[11px] font-bold font-mono truncate ${color}`}>{fmt(val)}</span></div>{label!=='Net'&&<div className="h-px bg-[#1a1a1a] mt-1.5"/>}</div>))}</div>):(<p className="text-[11px] text-[#555] pt-1">No cash flow this month</p>)}
+    <Card onClick={onClick} className="min-h-[132px] p-3">
+      <div className="mb-2 flex items-center gap-1.5">
+        <Icon size={14} strokeWidth={ICON_STROKE} className="text-amber" />
+        <p className="t-label text-muted">{label}</p>
       </div>
-      <div onClick={()=>{router.push('/finance?tab=bills')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer min-w-0">
-        <div className="text-[10px] font-semibold text-[#444] uppercase tracking-widest mb-2">Bills Due</div>
-        {dueSoon.length===0?(
-          <p className="text-[11px] text-[#555] leading-snug">Nothing due in the next 7 days</p>
-        ):(
-          <>
-            <div className="text-[18px] font-extrabold text-[#f0a050] leading-none mb-1 font-display truncate">{fmt(dueTotal)}</div>
-            <div className="text-[10px] text-[#555] mb-2">{dueSoon.length} bill{dueSoon.length===1?'':'s'} · 7 days</div>
-            <div className="space-y-1.5">{dueSoon.slice(0,3).map((b,i)=>(<div key={i} className="flex justify-between items-start gap-2 min-w-0"><span className="text-[11px] text-[#888] truncate min-w-0">{b.name}</span><span className="text-right shrink-0 max-w-[52%]"><span className="block text-[11px] text-[#ccc] font-mono">{billAmountLabel(b)}</span>{b.auto_amount&&b.auto_updated?<span className="block text-[9px] text-[#555] leading-tight">auto · updated {formatEasternMonthDay(b.auto_updated)}</span>:null}</span></div>))}{dueSoon.length>3&&<div className="text-[10px] text-[#f0a050]">+{dueSoon.length-3} more</div>}</div>
-          </>
-        )}
-      </div>
-    </div>
+      {children}
+    </Card>
   );
 }
-
-// ─── Investments Card ─────────────────────────────────────────────────────────
-
-function InvestmentsCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
-  const router = useRouter();
-  const [data,setData]=useState<any>(null); const [loading,setLoading]=useState(true);
-  useEffect(()=>{
-    let active = true;
-    const fresh = refreshCount > 0;
-    if (!fresh) { try{localStorage.removeItem('cc_investments_v1');const c=localStorage.getItem('cc_investments_v2');if(c){setData(JSON.parse(c));setLoading(false);}}catch{} }
-    freshFetch('/api/cc/investments', { fresh }).then(r=>r.json()).then(d=>{
-      if (!active) return;
-      setData(d);setLoading(false);try{localStorage.setItem('cc_investments_v2',JSON.stringify(d));}catch{}
-    }).catch(()=>{ if (active) setLoading(false); }).finally(()=>{ if (active && fresh) onDone(refreshCount, 'investments'); });
-    return () => { active = false; };
-  },[refreshCount, onDone]);
-  const totalValue=data?.totalValue??0; const dailyChange=data?.dailyChange??null; const dailyChangePct=data?.dailyChangePct??null; const totalGain=data?.totalGain??null; const totalGainPct=data?.totalGainPct??null; const accounts:any[]=data?.accounts??[]; const hasPrices=data?.hasPrices??false;
-  return (
-    <div onClick={()=>{router.push('/investments')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer">
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2 min-w-0"><span className="text-sm">📈</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Investments</span></div>
-        {hasPrices&&dailyChange!==null&&<span className={`text-[10px] font-semibold font-mono shrink-0 ${dailyChange>=0?'text-[#22c55e]':'text-[#ef4444]'}`}>{dailyChange>=0?'+':''}{fmt(dailyChange)} today</span>}
-      </div>
-      {loading && !data ? (
-        <div className="h-8 w-40 bg-[#1a1a1a] rounded animate-pulse mb-3" />
-      ) : (
-        <p className="text-[26px] font-extrabold text-white font-mono leading-none mb-1 tracking-tight truncate" style={{fontFamily:"'Syne',sans-serif"}}>{totalValue>0?fmt(totalValue):'—'}</p>
-      )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
-        {hasPrices&&dailyChangePct!==null&&<span className={`text-[10px] font-semibold ${dailyChangePct>=0?'text-[#22c55e]':'text-[#ef4444]'}`}>{dailyChangePct>=0?'+':''}{Number(dailyChangePct).toFixed(2)}% today</span>}
-        {totalGain!==null&&<span className="text-[10px] text-[#555]">{totalGain>=0?'+':''}{fmt(totalGain)} total{totalGainPct!==null?` (${Number(totalGainPct).toFixed(1)}%)`:'}'}</span>}
-      </div>
-      {accounts.length>0&&<div className="border-t border-[#1a1a1a] pt-3 space-y-1.5">{accounts.map(a=>(<div key={a.name} className="flex justify-between items-center gap-2 min-w-0"><span className="text-[11px] text-[#555] truncate min-w-0">{a.name}</span><span className="text-[11px] font-semibold font-mono text-[#888] shrink-0">{fmt(a.value)}</span></div>))}</div>}
-    </div>
-  );
-}
-
-// ─── Calendar Card ────────────────────────────────────────────────────────────
-
-function CalendarCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
-  const router = useRouter();
-  const [events,setEvents]=useState<any[]>([]);
-  const [ready,setReady]=useState(false);
-  useEffect(()=>{
-    let active = true;
-    const fresh = refreshCount > 0;
-    if (!fresh) { try{const c=localStorage.getItem('cc_calendar_v1');if(c){setEvents(JSON.parse(c));setReady(true);}}catch{} }
-    freshFetch('/api/calendar/events?days=7', { fresh }).then(r=>r.json()).then(d=>{
-      if (!active) return;
-      const e=(d.events||[]).slice(0,5);setEvents(e);try{localStorage.setItem('cc_calendar_v1',JSON.stringify(e));}catch{}
-    }).catch(()=>{}).finally(()=>{ if (!active) return; setReady(true); if (fresh) onDone(refreshCount, 'calendar'); });
-    return () => { active = false; };
-  },[refreshCount, onDone]);
-  function fmtEvt(e:any){const d=new Date(e.start),now=new Date();now.setHours(0,0,0,0);const diff=Math.floor((d.getTime()-now.getTime())/86400000);const pre=diff===0?'Today':diff===1?'Tomorrow':d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});return e.allDay?pre:`${pre} · ${d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}`;}
-  return (
-    <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] overflow-hidden">
-      <div onClick={()=>{router.push('/calendar')}} className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#1a1a1a] active:bg-[#161616] cursor-pointer"><div className="flex items-center gap-2 min-w-0"><span className="text-sm">📅</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Calendar</span></div><span className="text-[10px] text-[#f0a050] shrink-0">7 days →</span></div>
-      {!ready?<div className="px-4 py-3 space-y-3 animate-pulse">{[0,1,2].map(i=><div key={i} className="h-3 bg-[#1a1a1a] rounded w-3/4"/>)}</div>:events.length===0?<div className="px-4 py-8 text-center"><p className="text-sm text-[#888]">Nothing coming up</p><p className="text-[11px] text-[#555] mt-1">The next 7 days are clear.</p></div>:<div className="divide-y divide-[#141414]">{events.map((e,i)=>(<div key={i} className="flex items-center px-4 py-3 gap-3"><div className="w-2 h-2 rounded-full flex-shrink-0" style={{background:e.color||'#818cf8'}}/><div className="flex-1 min-w-0"><div className="text-[13px] font-medium text-[#ccc] truncate">{e.title}</div><div className="text-[10px] text-[#555] mt-0.5 truncate">{fmtEvt(e)}</div></div></div>))}</div>}
-    </div>
-  );
-}
-
-// ─── Tasks Card ───────────────────────────────────────────────────────────────
-
-function TasksCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
-  const router = useRouter();
-  const [tasks,setTasks]=useState<any[]>([]);
-  const [ready,setReady]=useState(false);
-  useEffect(()=>{
-    let active = true;
-    const fresh = refreshCount > 0;
-    if (!fresh) { try{const c=localStorage.getItem('cc_tasks_v1');if(c){setTasks(JSON.parse(c));setReady(true);}}catch{} }
-    freshFetch('/api/tasks/lists', { fresh }).then(r=>r.json()).then(async d=>{
-      const lists=d.lists||[];
-      if(!lists.length) return;
-      const preferred=lists.find((l:any)=>l.title==='Personal OS');
-      const listId=(preferred||lists[0]).id;
-      const res=await freshFetch(`/api/tasks/items?listId=${listId}&showCompleted=false`, { fresh });
-      const data=await res.json();
-      if (!active) return;
-      const t=(data.tasks||[]).slice(0,4);setTasks(t);try{localStorage.setItem('cc_tasks_v1',JSON.stringify(t));}catch{}
-    }).catch(()=>{}).finally(()=>{ if (!active) return; setReady(true); if (fresh) onDone(refreshCount, 'tasks'); });
-    return () => { active = false; };
-  },[refreshCount, onDone]);
-  return (
-    <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] overflow-hidden">
-      <div onClick={()=>{router.push('/tasks')}} className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#1a1a1a] active:bg-[#161616] cursor-pointer"><div className="flex items-center gap-2 min-w-0"><span className="text-sm">☑</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest">Tasks</span></div><span className="text-[10px] text-[#f0a050] shrink-0">{ready?`${tasks.length} pending →`:'…'}</span></div>
-      {!ready?<div className="px-4 py-3 space-y-3 animate-pulse">{[0,1,2].map(i=><div key={i} className="h-3 bg-[#1a1a1a] rounded w-4/5"/>)}</div>:tasks.length===0?<div className="px-4 py-8 text-center"><p className="text-sm text-[#888]">No open tasks</p><p className="text-[11px] text-[#555] mt-1">You&apos;re all caught up.</p></div>:<div className="divide-y divide-[#141414]">{tasks.map((t,i)=>(<div key={i} className="flex items-center px-4 py-3 gap-3 min-w-0"><div className="w-4 h-4 rounded-full border border-[#2a2a2a] flex-shrink-0"/><span className="text-[13px] text-[#ccc] truncate min-w-0">{t.title}</span></div>))}</div>}
-    </div>
-  );
-}
-
-// ─── Vehicle Card ─────────────────────────────────────────────────────────────
-
-function VehicleCard({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
-  const router = useRouter();
-  const [vehicle,setVehicle]=useState<any>(null); const [lastService,setLastService]=useState<any>(null);
-  const [ready,setReady]=useState(false);
-  useEffect(()=>{
-    let active = true;
-    const fresh = refreshCount > 0;
-    if (!fresh) { try{const c=localStorage.getItem('cc_vehicle_v1');if(c){const p=JSON.parse(c);setVehicle(p.v);setLastService(p.s);setReady(true);}}catch{} }
-    Promise.all([
-      freshFetch('/api/vehicle/info', { fresh }).then(r=>r.json()).catch(()=>({})),
-      freshFetch('/api/vehicle/maintenance', { fresh }).then(r=>r.json()).catch(()=>({})),
-    ]).then(([info,maint])=>{
-      if (!active) return;
-      const v=info.vehicle||info||null;const records:any[]=maint.records||maint.maintenance||maint||[];const s=[...records].sort((a,b)=>new Date(b.date).getTime()-new Date(a.date).getTime())[0]||null;setVehicle(v);setLastService(s);try{localStorage.setItem('cc_vehicle_v1',JSON.stringify({v,s}));}catch{}
-    }).finally(()=>{ if (!active) return; setReady(true); if (fresh) onDone(refreshCount, 'vehicle'); });
-    return () => { active = false; };
-  },[refreshCount, onDone]);
-  function dLabel(d:string|null|undefined):string{const days=daysUntil(d??null);if(!d||days===null)return'—';if(days<0)return`Overdue ${Math.abs(days)}d`;if(days===0)return'Today';if(days<=90)return`${days} days`;return fmtShort(d);}
-  if (!ready) {
-    return (
-      <div className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 animate-pulse space-y-3">
-        <div className="h-3 w-24 bg-[#1a1a1a] rounded" />
-        <div className="h-3 bg-[#1a1a1a] rounded" />
-        <div className="h-3 bg-[#1a1a1a] rounded w-4/5" />
-      </div>
-    );
-  }
-  return (
-    <div onClick={()=>{router.push('/vehicle')}} className="rounded-2xl bg-[#111] border border-[#1a1a1a] p-4 active:opacity-70 transition-opacity cursor-pointer">
-      <div className="flex items-center gap-2 mb-3 min-w-0"><span className="text-sm shrink-0">🚗</span><span className="text-[10px] font-semibold text-[#444] uppercase tracking-widest shrink-0">Vehicle</span>{vehicle?.year&&<span className="text-[10px] text-[#555] ml-auto truncate">{vehicle.year} {vehicle.make} {vehicle.model}</span>}</div>
-      <div className="space-y-2">
-        <div className="flex justify-between items-center"><span className="text-[11px] text-[#555]">Inspection</span><span className="text-[11px] font-bold font-mono" style={{color:dueDateColor(daysUntil(vehicle?.inspection_expires))}}>{dLabel(vehicle?.inspection_expires)}</span></div>
-        <div className="h-px bg-[#141414]"/>
-        <div className="flex justify-between items-center"><span className="text-[11px] text-[#555]">Registration</span><span className="text-[11px] font-bold font-mono" style={{color:dueDateColor(daysUntil(vehicle?.registration_expires))}}>{dLabel(vehicle?.registration_expires)}</span></div>
-        {lastService&&<><div className="h-px bg-[#141414]"/><div className="flex justify-between items-center"><span className="text-[11px] text-[#555]">Last Service</span><div className="text-right"><span className="text-[11px] font-bold font-mono text-[#888]">{fmtShort(lastService.date)}</span>{lastService.service_type&&<span className="text-[9px] text-[#444] block">{lastService.service_type}</span>}</div></div></>}
-      </div>
-    </div>
-  );
-}
-
-// ─── Weather Widget ───────────────────────────────────────────────────────────
-
-function WeatherWidget({ refreshCount, onDone }: { refreshCount: number; onDone: (epoch: number, card: string) => void }) {
-  const router = useRouter();
-  const [weather,setWeather]=useState<{temp:number;icon:string}|null>(null);
-  useEffect(()=>{
-    let active = true;
-    const fresh = refreshCount > 0;
-    const finish = () => { if (active && fresh) onDone(refreshCount, 'weather'); };
-    if (!fresh) { try{const c=localStorage.getItem('cc_weather_v1');if(c)setWeather(JSON.parse(c));}catch{} }
-    if(!('geolocation'in navigator)){ finish(); return; }
-    const timer = window.setTimeout(finish, 8000);
-    navigator.geolocation.getCurrentPosition(pos=>{
-      freshFetch(`/api/weather?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`, { fresh }).then(r=>r.json()).then(d=>{
-        if (!active || !d.current) return;
-        const w={temp:d.current.tempF,icon:d.current.icon};setWeather(w);try{localStorage.setItem('cc_weather_v1',JSON.stringify(w));}catch{}
-      }).catch(()=>{}).finally(()=>{ window.clearTimeout(timer); finish(); });
-    }, ()=>{ window.clearTimeout(timer); finish(); }, { timeout: 8000 });
-    return () => { active = false; window.clearTimeout(timer); };
-  },[refreshCount, onDone]);
-  if(!weather)return<div className="rounded-full bg-[#111] border border-[#1a1a1a] px-3 py-1.5 text-[11px] text-[#333]">—°</div>;
-  return<div onClick={()=>{router.push('/weather')}} className="rounded-full bg-[#111] border border-[#1a1a1a] px-3 py-1.5 flex items-center gap-1.5 active:opacity-70 transition-opacity cursor-pointer"><span className="text-sm">{weather.icon}</span><span className="text-[12px] font-semibold text-[#888]">{weather.temp}°</span></div>;
-}
-
-// ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function CommandCenterCards() {
-  const [syncing,setSyncing]=useState(false);
-  const [modal,setModal]=useState<string|null>(null);
-  const [refreshCount,setRefreshCount]=useState(0);
+  const router = useRouter();
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [modal, setModal] = useState<string | null>(null);
+  const [netWorth, setNetWorth] = useState<NetWorthCache | null>(null);
+  const [nwReady, setNwReady] = useState(false);
+  const [health, setHealth] = useState<HealthCache | null>(null);
+  const [healthReady, setHealthReady] = useState(false);
+  const [cash, setCash] = useState<CashCache | null>(null);
+  const [cashReady, setCashReady] = useState(false);
+  const [invest, setInvest] = useState<InvestCache | null>(null);
+  const [investReady, setInvestReady] = useState(false);
+  const [fuel, setFuel] = useState<FuelCache | null>(null);
+  const [fuelReady, setFuelReady] = useState(false);
+  const [events, setEvents] = useState<TodayEvent[]>([]);
+  const [tasks, setTasks] = useState<TodayTask[]>([]);
+  const [todayReady, setTodayReady] = useState(false);
+  const [weather, setWeather] = useState<{ temp: number } | null>(null);
   const epochRef = useRef(0);
   const arrived = useRef(new Set<string>());
   const finishRef = useRef<(() => void) | null>(null);
@@ -397,12 +164,283 @@ export default function CommandCenterCards() {
     }
   }, []);
 
-  const handleRefresh=useCallback(()=>{
+  useEffect(() => {
+    let active = true;
+    const fresh = refreshCount > 0;
+    if (!fresh) {
+      const cached = readJson('cc_networth_v1', isNetWorth);
+      if (cached) {
+        setNetWorth(cached);
+        setNwReady(true);
+      }
+    }
+    freshFetch('/api/finance/net-worth', { fresh })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!active) return;
+        const history = Array.isArray(data?.history) ? data.history : [];
+        const points: ChartPoint[] = history
+          .map((point: { date?: string; net_worth?: unknown }) => ({
+            date: String(point?.date || '').slice(0, 10),
+            value: parseFloat(String(point?.net_worth ?? '')),
+          }))
+          .filter((point: ChartPoint) => /^\d{4}-\d{2}-\d{2}$/.test(point.date) && Number.isFinite(point.value));
+        const next: NetWorthCache = {
+          netWorth: parseFloat(String(data?.netWorth ?? '')),
+          asOf: typeof data?.asOf === 'string' ? data.asOf : null,
+          points,
+        };
+        if (!Number.isFinite(next.netWorth)) return;
+        setNetWorth(next);
+        try { localStorage.setItem('cc_networth_v1', JSON.stringify(next)); } catch { /* ignore */ }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!active) return;
+        setNwReady(true);
+        if (fresh) onDone(refreshCount, 'networth');
+      });
+    return () => { active = false; };
+  }, [refreshCount, onDone]);
+
+  useEffect(() => {
+    let active = true;
+    const fresh = refreshCount > 0;
+    if (!fresh) {
+      const cached = readJson('cc_health_v3', isHealth);
+      if (cached) {
+        setHealth(cached);
+        setHealthReady(true);
+      }
+    }
+    freshFetch('/api/health/latest', { fresh })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!active) return;
+        const log = data?.log;
+        const next: HealthCache = {
+          steps: parseFloat(String(log?.steps ?? 0)) || 0,
+          calories: parseFloat(String(log?.active_calories ?? 0)) || 0,
+          minutes: parseFloat(String(log?.activity_minutes ?? log?.exercise_minutes ?? 0)) || 0,
+        };
+        setHealth(next);
+        try { localStorage.setItem('cc_health_v3', JSON.stringify(next)); } catch { /* ignore */ }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!active) return;
+        setHealthReady(true);
+        if (fresh) onDone(refreshCount, 'health');
+      });
+    return () => { active = false; };
+  }, [refreshCount, onDone]);
+
+  useEffect(() => {
+    let active = true;
+    const fresh = refreshCount > 0;
+    if (!fresh) {
+      const cached = readJson('cc_finance_v4', isCash);
+      if (cached) {
+        setCash(cached);
+        setCashReady(true);
+      }
+    }
+    Promise.all([
+      freshFetch('/api/finance/cash-flow', { fresh }).then((r) => r.json()),
+      freshFetch('/api/finance/bills', { fresh }).then((r) => r.json()),
+    ]).then(([flow, bills]) => {
+      if (!active) return;
+      const ym = easternToday().slice(0, 7);
+      const months = Array.isArray(flow?.months) ? flow.months : [];
+      const cur = months.find((month: { rawHeader?: string }) => month?.rawHeader === ym);
+      const list = Array.isArray(bills?.bills) ? bills.bills : [];
+      const today = easternToday();
+      const upcoming = list
+        .filter((bill: { due_date?: string }) => bill?.due_date && bill.due_date >= today)
+        .sort((a: { due_date: string }, b: { due_date: string }) => a.due_date.localeCompare(b.due_date));
+      const nextBill = upcoming[0];
+      const next: CashCache = {
+        income: cur ? parseFloat(String(cur.income)) : null,
+        expenses: cur ? parseFloat(String((cur.essentials || 0) + (cur.discretionary || 0))) : null,
+        net: cur ? parseFloat(String(cur.net)) : null,
+        next: nextBill ? {
+          name: String(nextBill.name || 'Bill'),
+          due: String(nextBill.due_date),
+          amount: Math.abs(parseFloat(String(nextBill.amount ?? 0)) || 0),
+        } : null,
+      };
+      setCash(next);
+      try { localStorage.setItem('cc_finance_v4', JSON.stringify(next)); } catch { /* ignore */ }
+    }).catch(() => {}).finally(() => {
+      if (!active) return;
+      setCashReady(true);
+      if (fresh) onDone(refreshCount, 'cash');
+    });
+    return () => { active = false; };
+  }, [refreshCount, onDone]);
+
+  useEffect(() => {
+    let active = true;
+    const fresh = refreshCount > 0;
+    if (!fresh) {
+      const cached = readJson('cc_investments_v3', isInvest);
+      if (cached) {
+        setInvest(cached);
+        setInvestReady(true);
+      }
+    }
+    freshFetch('/api/cc/investments', { fresh })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!active) return;
+        const next: InvestCache = {
+          totalValue: parseFloat(String(data?.totalValue ?? 0)) || 0,
+          dailyChange: data?.dailyChange == null ? null : parseFloat(String(data.dailyChange)),
+          dailyChangePct: data?.dailyChangePct == null ? null : parseFloat(String(data.dailyChangePct)),
+        };
+        setInvest(next);
+        try { localStorage.setItem('cc_investments_v3', JSON.stringify(next)); } catch { /* ignore */ }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!active) return;
+        setInvestReady(true);
+        if (fresh) onDone(refreshCount, 'investments');
+      });
+    return () => { active = false; };
+  }, [refreshCount, onDone]);
+
+  useEffect(() => {
+    let active = true;
+    const fresh = refreshCount > 0;
+    if (!fresh) {
+      const cached = readJson('cc_fuel_v1', isFuel);
+      if (cached) {
+        setFuel(cached);
+        setFuelReady(true);
+      }
+    }
+    Promise.all([
+      freshFetch('/api/vehicle/fuel', { fresh }).then((r) => r.json()).catch(() => []),
+      freshFetch('/api/vehicle/info', { fresh }).then((r) => r.json()).catch(() => null),
+    ]).then(([fills, info]) => {
+      if (!active) return;
+      const year = easternToday().slice(0, 4);
+      const stats = analyzeFuel(Array.isArray(fills) ? fills : [], year);
+      const vehicle = info?.vehicle || info;
+      const name = vehicle?.make ? `${vehicle.year || ''} ${vehicle.make}`.trim() : 'Vehicle';
+      const next: FuelCache = { mpg: stats.lifetimeMpg, yearSpend: stats.yearSpend, name };
+      setFuel(next);
+      try { localStorage.setItem('cc_fuel_v1', JSON.stringify(next)); } catch { /* ignore */ }
+    }).finally(() => {
+      if (!active) return;
+      setFuelReady(true);
+      if (fresh) onDone(refreshCount, 'fuel');
+    });
+    return () => { active = false; };
+  }, [refreshCount, onDone]);
+
+  useEffect(() => {
+    let active = true;
+    const fresh = refreshCount > 0;
+    let eventsDone = false;
+    let tasksDone = false;
+    const finish = (which: 'calendar' | 'tasks') => {
+      if (which === 'calendar') eventsDone = true;
+      if (which === 'tasks') tasksDone = true;
+      if (eventsDone && tasksDone) {
+        setTodayReady(true);
+        if (fresh) {
+          onDone(refreshCount, 'calendar');
+          onDone(refreshCount, 'tasks');
+        }
+      }
+    };
+    freshFetch('/api/calendar/events?days=2', { fresh })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!active) return;
+        const today = easternToday();
+        const eventDay = (start: string) => {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(start)) return start;
+          const parsed = new Date(start);
+          if (Number.isNaN(parsed.getTime())) return '';
+          return parsed.toLocaleDateString('sv-SE', { timeZone: 'America/New_York' });
+        };
+        const list = (Array.isArray(data?.events) ? data.events : [])
+          .filter((event: { start?: string }) => eventDay(String(event?.start || '')) === today)
+          .slice(0, 4)
+          .map((event: { title?: string; start?: string; allDay?: boolean }) => {
+            const start = String(event.start || '');
+            const when = event.allDay
+              ? 'Today'
+              : new Date(start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+            return { title: event.title || 'Event', when, sort: start };
+          });
+        setEvents(list);
+      })
+      .catch(() => {})
+      .finally(() => { if (active) finish('calendar'); });
+
+    freshFetch('/api/tasks/lists', { fresh })
+      .then((r) => r.json())
+      .then(async (data) => {
+        const lists = Array.isArray(data?.lists) ? data.lists : [];
+        if (!lists.length) {
+          if (active) setTasks([]);
+          return;
+        }
+        const preferred = lists.find((list: { title?: string }) => list.title === 'Personal OS') || lists[0];
+        const res = await freshFetch(`/api/tasks/items?listId=${preferred.id}&showCompleted=false`, { fresh });
+        const payload = await res.json();
+        if (!active) return;
+        const next = (Array.isArray(payload?.tasks) ? payload.tasks : [])
+          .slice(0, 4)
+          .map((task: { title?: string }) => ({ title: task.title || 'Task' }));
+        setTasks(next);
+      })
+      .catch(() => {})
+      .finally(() => { if (active) finish('tasks'); });
+    return () => { active = false; };
+  }, [refreshCount, onDone]);
+
+  useEffect(() => {
+    let active = true;
+    const fresh = refreshCount > 0;
+    const finish = () => { if (active && fresh) onDone(refreshCount, 'weather'); };
+    if (!('geolocation' in navigator)) {
+      finish();
+      return;
+    }
+    const timer = window.setTimeout(finish, 8000);
+    navigator.geolocation.getCurrentPosition((pos) => {
+      freshFetch(`/api/weather?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`, { fresh })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!active || data?.current?.tempF == null) return;
+          setWeather({ temp: Number(data.current.tempF) });
+        })
+        .catch(() => {})
+        .finally(() => {
+          window.clearTimeout(timer);
+          finish();
+        });
+    }, () => {
+      window.clearTimeout(timer);
+      finish();
+    }, { timeout: 8000 });
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [refreshCount, onDone]);
+
+  const handleRefresh = useCallback(() => {
     setSyncing(true);
-    try{
-      ['cc_health_v1','cc_health_v2','cc_finance_v1','cc_finance_v2','cc_finance_v3','cc_calendar_v1','cc_tasks_v1','cc_weather_v1','cc_knox_v2','cc_investments_v1','cc_investments_v2','cc_vehicle_v1','news_articles_v2'].forEach(k=>localStorage.removeItem(k));
+    try {
+      ['cc_networth_v1', 'cc_health_v3', 'cc_finance_v4', 'cc_investments_v3', 'cc_fuel_v1', 'cc_health_v2', 'cc_finance_v3', 'cc_investments_v2', 'cc_vehicle_v1', 'cc_calendar_v1', 'cc_tasks_v1', 'cc_weather_v1', 'news_articles_v2'].forEach((key) => localStorage.removeItem(key));
       clearStoragePrefix('finance_');
-    }catch{}
+    } catch { /* ignore */ }
     const epoch = epochRef.current + 1;
     epochRef.current = epoch;
     arrived.current = new Set();
@@ -417,53 +455,133 @@ export default function CommandCenterCards() {
       finishRef.current = finish;
       window.setTimeout(finish, 20000);
     });
-  },[]);
+  }, []);
 
-  const quickActions=[
-    {label:'⛽ Fuel',modal:'fuel'},
+  const todayItems = [
+    ...events.map((event) => ({ kind: 'event' as const, title: event.title, detail: event.when })),
+    ...tasks.map((task) => ({ kind: 'task' as const, title: task.title, detail: 'Task' })),
   ];
 
   return (
     <>
-      <div className="fixed inset-0 bg-black flex flex-col overflow-hidden">
-        <div className="flex-shrink-0 bg-black border-b border-[#1a1a1a] pt-14 px-4 pb-3 z-30">
-          <div className="flex items-center justify-between gap-3 mb-3">
+      <div className="fixed inset-0 flex flex-col overflow-hidden bg-black">
+        <div className="z-30 flex-shrink-0 border-b border-hairline bg-black px-4 pb-3 pt-14">
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[11px] text-[#555] font-medium truncate">{formatDay()}</div>
-              <div className="text-[22px] font-extrabold text-white leading-tight font-display truncate">{getGreeting()}, Mahlon</div>
-              {syncing&&<div className="flex items-center gap-1.5 text-[10px] text-[#f0a050] mt-0.5 font-mono"><div className="w-2 h-2 border border-[#f0a050] border-t-transparent rounded-full animate-spin"/>Refreshing…</div>}
+              <p className="t-caption text-muted">{formatDay()}</p>
+              <h1 className="t-display truncate text-white">{getGreeting()}, Mahlon</h1>
+              {syncing ? <p className="t-micro mt-1 text-amber">Refreshing…</p> : null}
             </div>
-            <WeatherWidget refreshCount={refreshCount} onDone={onDone}/>
-          </div>
-          <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-0.5">
-            {quickActions.map(({label,modal:m})=>(
-              <button key={label} onClick={()=>{if(navigator.vibrate)navigator.vibrate(8);setModal(m);}}
-                className="flex-shrink-0 text-[11px] font-semibold text-[#f0a050] border border-[#f0a050]/30 bg-[#f0a050]/5 px-3 py-1.5 rounded-full active:bg-[#f0a050]/15 transition-colors">
-                {label}
-              </button>
-            ))}
+            <div
+              onClick={() => router.push('/weather')}
+              className="press mt-1 flex items-center gap-1.5 rounded-full border border-hairline bg-surface-2 px-3 py-1.5"
+            >
+              <CloudSun size={14} strokeWidth={ICON_STROKE} className="text-amber" />
+              <span className="t-caption font-medium text-secondary">{weather ? `${Math.round(weather.temp)}°` : '—'}</span>
+            </div>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
           <PullToRefresh onRefresh={handleRefresh}>
-            <div className="px-4 pt-4 pb-24 space-y-4">
-              <SectionLabel>Health</SectionLabel>
-              <HealthCard refreshCount={refreshCount} onDone={onDone}/>
-              <SectionLabel>Finance</SectionLabel>
-              <FinanceRow refreshCount={refreshCount} onDone={onDone}/>
-              <InvestmentsCard refreshCount={refreshCount} onDone={onDone}/>
-              <SectionLabel>My Life</SectionLabel>
-              <CalendarCard refreshCount={refreshCount} onDone={onDone}/>
-              <TasksCard refreshCount={refreshCount} onDone={onDone}/>
-              <VehicleCard refreshCount={refreshCount} onDone={onDone}/>
-              <SectionLabel>News</SectionLabel>
-              <NewsCard refreshCount={refreshCount} onDone={onDone}/>
+            <div className="page-enter space-y-4 px-4 pb-24 pt-4">
+              {!nwReady && !netWorth ? (
+                <Skeleton className="h-52 w-full rounded-2xl" />
+              ) : (
+                <Card hero className="p-4" onClick={() => router.push('/finance')}>
+                  <p className="t-label text-muted">Net worth</p>
+                  <p className="t-num-hero mt-2 text-white">
+                    {netWorth && Number.isFinite(netWorth.netWorth)
+                      ? <CountUp value={netWorth.netWorth} format={money} />
+                      : '—'}
+                  </p>
+                  {netWorth?.asOf ? <p className="t-micro mt-1 text-muted">As of {netWorth.asOf}</p> : null}
+                  <div className="mt-3">
+                    <Sparkline points={netWorth?.points || []} />
+                  </div>
+                </Card>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                {!healthReady && !health ? <Skeleton className="h-[132px] rounded-2xl" /> : (
+                  <Tile icon={Activity} label="Health" onClick={() => router.push('/health')}>
+                    <p className="t-num-card text-white">{health?.steps ? health.steps.toLocaleString('en-US') : '—'}</p>
+                    <p className="t-micro text-muted">steps</p>
+                    <p className="t-micro mt-2 text-secondary">
+                      {health?.calories ? `${Math.round(health.calories)} cal` : '—'} · {health?.minutes ? `${Math.round(health.minutes)} min` : '—'}
+                    </p>
+                  </Tile>
+                )}
+                {!cashReady && !cash ? <Skeleton className="h-[132px] rounded-2xl" /> : (
+                  <Tile icon={Wallet} label="Cash" onClick={() => router.push('/finance?tab=bills')}>
+                    <p className={`t-num-card ${cash?.net != null && cash.net < 0 ? 'text-debt' : 'text-money'}`}>
+                      {cash?.net != null && Number.isFinite(cash.net) ? money(cash.net) : '—'}
+                    </p>
+                    <p className="t-micro text-muted">this month</p>
+                    <p className={`t-micro mt-2 truncate ${cash?.next && daysUntil(cash.next.due) < 0 ? 'text-debt' : 'text-secondary'}`}>
+                      {cash?.next ? `${cash.next.name} · ${dueLabel(cash.next.due)}` : 'No bill coming up'}
+                    </p>
+                  </Tile>
+                )}
+                {!investReady && !invest ? <Skeleton className="h-[132px] rounded-2xl" /> : (
+                  <Tile icon={LineChart} label="Investments" onClick={() => router.push('/investments')}>
+                    <p className="t-num-card truncate text-white">{invest && invest.totalValue > 0 ? money(invest.totalValue) : '—'}</p>
+                    <p className={`t-micro mt-2 ${invest?.dailyChange != null && invest.dailyChange < 0 ? 'text-debt' : 'text-money'}`}>
+                      {invest?.dailyChange == null ? 'Today —' : `${signedMoney(invest.dailyChange)} today`}
+                    </p>
+                  </Tile>
+                )}
+                {!fuelReady && !fuel ? <Skeleton className="h-[132px] rounded-2xl" /> : (
+                  <Tile icon={Fuel} label="Fuel" onClick={() => router.push('/vehicle?tab=fuel')}>
+                    <p className="t-num-card text-white">{fuel?.mpg != null ? fuel.mpg.toFixed(1) : '—'}</p>
+                    <p className="t-micro text-muted">lifetime mpg</p>
+                    <p className="t-micro mt-2 truncate text-secondary">
+                      {fuel?.name || 'Vehicle'} · {money(fuel?.yearSpend || 0)} this year
+                    </p>
+                  </Tile>
+                )}
+              </div>
+
+              <Card className="overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3">
+                  <p className="t-label text-muted">Today</p>
+                  <button type="button" onClick={() => setModal('fuel')} className="t-micro font-semibold text-amber">
+                    Log fuel
+                  </button>
+                </div>
+                {!todayReady ? (
+                  <div className="space-y-3 px-4 pb-4">
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                  </div>
+                ) : todayItems.length === 0 ? (
+                  <EmptyState icon={CalendarDays} sentence="Nothing on the calendar and no open tasks." />
+                ) : (
+                  <div>
+                    {todayItems.map((item, index) => (
+                      <div
+                        key={`${item.kind}-${item.title}-${index}`}
+                        onClick={() => router.push(item.kind === 'event' ? '/calendar' : '/tasks')}
+                        className="press list-in flex cursor-pointer items-center gap-3 border-t border-hairline px-4 py-3"
+                        style={{ animationDelay: `${index * 40}ms` }}
+                      >
+                        {item.kind === 'event'
+                          ? <CalendarDays size={16} strokeWidth={ICON_STROKE} className="shrink-0 text-amber" />
+                          : <CheckSquare size={16} strokeWidth={ICON_STROKE} className="shrink-0 text-muted" />}
+                        <div className="min-w-0 flex-1">
+                          <p className="t-body-sm truncate text-white">{item.title}</p>
+                          <p className="t-micro text-muted">{item.detail}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
             </div>
           </PullToRefresh>
         </div>
       </div>
-
-      {modal==='fuel'&&<FuelLogForm title="Log Fuel" onClose={()=>setModal(null)} />}
+      {modal === 'fuel' ? <FuelLogForm title="Log Fuel" onClose={() => setModal(null)} /> : null}
     </>
   );
 }

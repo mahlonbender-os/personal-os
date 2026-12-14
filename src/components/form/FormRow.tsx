@@ -18,7 +18,7 @@ function RowShell({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-3 border-b border-white/10 px-4 py-3 last:border-b-0">
-      <span className="w-28 shrink-0 text-sm leading-tight text-[#888]">{label}</span>
+      <span className="w-28 shrink-0 text-sm leading-tight text-transfer">{label}</span>
       <div className="flex min-w-0 flex-1 items-center justify-end">{children}</div>
     </div>
   );
@@ -35,10 +35,10 @@ export function FormToggle({
   onToggle: () => void;
   tone?: 'amber' | 'green';
 }) {
-  const active = tone === 'green' ? 'bg-[#22c55e]' : 'bg-[#f0a050]';
+  const active = tone === 'green' ? 'bg-money' : 'bg-amber';
   return (
     <div className="flex min-w-0 items-center gap-3 border-b border-white/10 px-4 py-3 last:border-b-0">
-      <span className="min-w-0 flex-1 text-sm text-[#888]">{label}</span>
+      <span className="min-w-0 flex-1 text-sm text-transfer">{label}</span>
       <button
         type="button"
         aria-pressed={on}
@@ -91,7 +91,7 @@ export function FormRow({
   if (type === 'textarea') {
     return (
       <div className="min-w-0 border-b border-white/10 px-4 py-3 last:border-b-0">
-        <span className="mb-2 block text-sm text-[#888]">{label}</span>
+        <span className="mb-2 block text-sm text-transfer">{label}</span>
         <textarea
           value={value}
           rows={rows}

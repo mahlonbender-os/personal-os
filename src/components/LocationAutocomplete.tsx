@@ -126,7 +126,7 @@ export default function LocationAutocomplete({ value, onChange, placeholder = 'L
   return (
     <div ref={containerRef} className="min-w-0 border-b border-white/10 last:border-b-0">
       <div className="flex min-w-0 items-center gap-3 px-4 py-3">
-        <span className="w-28 shrink-0 text-sm leading-tight text-[#888]">{label}</span>
+        <span className="w-28 shrink-0 text-sm leading-tight text-transfer">{label}</span>
         <input
           type="text"
           value={input}
@@ -141,7 +141,7 @@ export default function LocationAutocomplete({ value, onChange, placeholder = 'L
           <div className="ml-2 h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-[#333] border-t-[#f0a050]" />
         )}
         {input && !loading && (
-          <button type="button" onClick={handleClear} className="ml-1 shrink-0 text-[#888]" aria-label="Clear location">
+          <button type="button" onClick={handleClear} className="ml-1 shrink-0 text-transfer" aria-label="Clear location">
             <X className="w-4 h-4" />
           </button>
         )}
@@ -149,23 +149,23 @@ export default function LocationAutocomplete({ value, onChange, placeholder = 'L
 
       {/* In-flow so a modal's overflow clipping cannot hide suggestions */}
       {showDropdown && predictions.length > 0 && (
-        <div className="border-t border-[#1a1a1a] bg-[#111]">
+        <div className="border-t border-hairline bg-surface-2">
           {predictions.map((prediction, index) => (
             <button
               type="button"
               key={prediction.placeId}
               onClick={() => handleSelect(prediction)}
-              className={`w-full flex items-start gap-3 px-4 py-3 text-left active:bg-[#1a1a1a] ${
-                index < predictions.length - 1 ? 'border-b border-[#1a1a1a]' : ''
+              className={`w-full flex items-start gap-3 px-4 py-3 text-left active:bg-surface-3 ${
+                index < predictions.length - 1 ? 'border-b border-hairline' : ''
               }`}
             >
               <div className="w-7 h-7 rounded-full bg-[#1c1c1e] flex items-center justify-center shrink-0 mt-0.5">
-                <MapPin className="w-3.5 h-3.5 text-[#f0a050]" />
+                <MapPin className="w-3.5 h-3.5 text-amber" />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-white truncate">{prediction.mainText}</p>
                 {prediction.secondaryText && (
-                  <p className="text-xs text-[#888] truncate mt-0.5">{prediction.secondaryText}</p>
+                  <p className="text-xs text-transfer truncate mt-0.5">{prediction.secondaryText}</p>
                 )}
               </div>
             </button>
