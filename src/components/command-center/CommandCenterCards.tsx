@@ -483,7 +483,7 @@ export default function CommandCenterCards() {
   return (
     <>
       <div className="fixed inset-0 flex flex-col overflow-hidden bg-black">
-        <div className="z-30 flex-shrink-0 border-b border-hairline bg-black px-4 pb-3 pt-14">
+        <div className="z-30 flex-shrink-0 border-b border-hairline bg-black page-top px-4 pb-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="t-caption text-muted">{formatDay()}</p>

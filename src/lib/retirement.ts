@@ -23,6 +23,8 @@ export interface RetirementPayload {
     '3M': RetirementChange | null;
     '1Y': RetirementChange | null;
   };
+  /** Sum of recorded 401(k) contribution amounts. Null when none are on file. */
+  contributionsTotal: number | null;
 }
 
 export function parseRetirementBalance(value: unknown): number | null {
@@ -45,9 +47,23 @@ function changeOver(snapshots: RetirementSnapshot[], today: string, months: numb
   return { delta, pct, baselineDate: baseline.date, baseline: baseline.balance };
 }
 
+/** Postgres NUMERIC arrives as a string. No finite amounts means the total is unknown, not zero. */
+export function sumContributionAmounts(values: unknown[]): number | null {
+  const amounts: number[] = [];
+  for (const value of values) {
+    if (value == null || value === '') continue;
+    const parsed = parseFloat(String(value));
+    if (Number.isFinite(parsed)) amounts.push(parsed);
+  }
+  if (amounts.length === 0) return null;
+  const sum = amounts.reduce((total, amount) => total + amount, 0);
+  return Math.round(sum * 100) / 100;
+}
+
 export function buildRetirementPayload(
   snapshots: RetirementSnapshot[],
   today = easternToday(),
+  contributionsTotal: number | null = null,
 ): RetirementPayload {
   const byDate = new Map<string, number>();
   for (const snapshot of snapshots) byDate.set(snapshot.date, snapshot.balance);
@@ -62,6 +78,7 @@ export function buildRetirementPayload(
       '3M': changeOver(sorted, today, 3),
       '1Y': changeOver(sorted, today, 12),
     },
+    contributionsTotal,
   };
 }
 
@@ -80,6 +97,10 @@ export function isRetirementPayload(value: unknown): value is RetirementPayload 
   if (!value || typeof value !== 'object') return false;
   const payload = value as RetirementPayload;
   if (!Array.isArray(payload.snapshots) || !payload.changes) return false;
+  if (!('contributionsTotal' in payload)) return false;
+  if (payload.contributionsTotal !== null && (typeof payload.contributionsTotal !== 'number' || !Number.isFinite(payload.contributionsTotal))) {
+    return false;
+  }
   if (payload.latest !== null) {
     if (!payload.latest || typeof payload.latest.date !== 'string' || typeof payload.latest.balance !== 'number') {
       return false;

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { DM_Sans, IBM_Plex_Mono, Syne } from 'next/font/google';
 import './globals.css';
-import BottomNav from '@/components/BottomNav';
+import SideMenu from '@/components/SideMenu';
 import Providers from '@/components/Providers';
 import { authOptions } from '@/lib/auth';
 import { isAllowedEmail } from '@/lib/allowedEmails';
@@ -51,7 +51,7 @@ export default async function RootLayout({
           <main className="min-h-screen">
             {children}
           </main>
-          <BottomNav />
+          <SideMenu />
         </Providers>
       </body>
     </html>

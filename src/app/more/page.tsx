@@ -57,7 +57,7 @@ export default function MorePage() {
   return (
     <div className="min-h-screen bg-black">
       <PullToRefresh onRefresh={async () => { window.location.reload(); }}>
-        <div className="page-enter px-4 pb-24 pt-14">
+        <div className="page-enter page-top px-4 pb-24">
           <div className="mb-5">
             <h1 className="t-title text-white">More</h1>
             <p className="t-caption mt-0.5 text-muted">All modules</p>

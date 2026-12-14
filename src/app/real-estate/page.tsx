@@ -112,7 +112,7 @@ export default function RealEstateOptimizationPage() {
 
   return (
     <div className="min-h-screen bg-black pb-24 text-white">
-      <div className="sticky top-0 z-40 border-b border-hairline bg-black px-4 pb-3 pt-14">
+      <div className="sticky top-0 z-40 border-b border-hairline bg-black page-top px-4 pb-3">
         <h1 className="t-title text-white">Equity Optimizer</h1>
         <p className="t-caption text-muted">
           {data?.lastUpdated ? `As of ${formatEasternMonthDay(data.lastUpdated)}` : 'Home value and loans'}

@@ -85,9 +85,18 @@ html, body {
   100% { background-position: -100% 0; }
 }
 
+/* Clears the fixed menu button, including the iPhone notch. */
+.page-top {
+  padding-top: max(4.25rem, calc(env(safe-area-inset-top) + 3.75rem));
+}
+
+.drawer-slide { transition: transform 280ms ease; }
+.drawer-fade { transition: opacity 280ms ease; }
+
 @media (prefers-reduced-motion: reduce) {
   .press, .page-enter, .list-in, .skeleton { animation: none !important; transition: none !important; }
   .press:active { transform: none; }
+  .drawer-slide, .drawer-fade { transition: none !important; }
 }
 
 /* Keep typed fields at 16px so iPhone does not zoom the page. */
