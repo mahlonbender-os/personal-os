@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { addCalendarDays, easternToday } from '@/lib/dates';
+import { HEALTH_METRIC_KEYS, healthLogSelect } from '@/lib/healthMetrics';
 import { parseHealthNumber } from '@/lib/healthTrends';
 
 export const dynamic = 'force-dynamic';
@@ -12,47 +13,9 @@ const USER_ID = 'b0572935-26c9-44b5-8645-229bf5b78743';
 const NO_STORE = { headers: { 'Cache-Control': 'no-store' } };
 
 /** NUMERIC columns. Supabase returns them as strings; parseFloat keeps the value. */
-const METRIC_FIELDS = [
-  'steps',
-  'active_calories',
-  'total_calories',
-  'bmr',
-  'distance_km',
-  'flights_climbed',
-  'activity_minutes',
-  'stand_hours',
-  'sleep_duration_minutes',
-  'sleep_total_hours',
-  'sleep_core_hours',
-  'sleep_deep_hours',
-  'sleep_rem_hours',
-  'sleep_awake_hours',
-  'sleep_in_bed_hours',
-  'heart_rate_avg',
-  'heart_rate_min',
-  'heart_rate_max',
-  'resting_heart_rate',
-  'hrv',
-  'weight_lbs',
-  'bmi',
-  'body_fat_pct',
-  'lean_body_mass_lbs',
-  'vo2_max',
-  'spo2',
-  'respiratory_rate',
-  'blood_pressure_systolic',
-  'blood_pressure_diastolic',
-  'blood_glucose',
-  'body_temperature',
-  'water_ml',
-  'calories_dietary',
-  'protein_g',
-  'carbs_g',
-  'fat_g',
-] as const;
+const METRIC_FIELDS = HEALTH_METRIC_KEYS;
 
-type MetricField = (typeof METRIC_FIELDS)[number];
-type HealthLogRow = { log_date: string } & Record<MetricField, number | null>;
+type HealthLogRow = { log_date: string; [field: string]: number | null | string };
 
 function parseLog(row: Record<string, unknown>): HealthLogRow {
   const log = { log_date: String(row.log_date ?? '').slice(0, 10) } as HealthLogRow;
@@ -81,45 +44,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from('health_logs')
-    .select(`
-      log_date,
-      steps,
-      active_calories,
-      total_calories,
-      bmr,
-      distance_km,
-      flights_climbed,
-      activity_minutes,
-      stand_hours,
-      sleep_duration_minutes,
-      sleep_total_hours,
-      sleep_core_hours,
-      sleep_deep_hours,
-      sleep_rem_hours,
-      sleep_awake_hours,
-      sleep_in_bed_hours,
-      heart_rate_avg,
-      heart_rate_min,
-      heart_rate_max,
-      resting_heart_rate,
-      hrv,
-      weight_lbs,
-      bmi,
-      body_fat_pct,
-      lean_body_mass_lbs,
-      vo2_max,
-      spo2,
-      respiratory_rate,
-      blood_pressure_systolic,
-      blood_pressure_diastolic,
-      blood_glucose,
-      body_temperature,
-      water_ml,
-      calories_dietary,
-      protein_g,
-      carbs_g,
-      fat_g
-    `)
+    .select(healthLogSelect())
     .eq('user_id', USER_ID)
     .gte('log_date', since)
     .lte('log_date', today)
