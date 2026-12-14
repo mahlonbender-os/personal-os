@@ -142,20 +142,24 @@ export function buildSeries(days: HealthDay[], key: string, range: SeriesRange, 
 
 type HighlightSpec = {
   key: string;
-  noun: string;
-  verb: 'is' | 'are';
   source: 'steps' | 'sleep' | 'resting_heart_rate' | 'hrv' | 'walking_heart_rate' | 'active_calories' | 'weight_lbs' | 'vo2_max';
 };
 
 const HIGHLIGHTS: HighlightSpec[] = [
-  { key: 'steps', noun: 'Steps', verb: 'are', source: 'steps' },
-  { key: 'sleep', noun: 'Sleep', verb: 'is', source: 'sleep' },
-  { key: 'resting_heart_rate', noun: 'Resting heart rate', verb: 'is', source: 'resting_heart_rate' },
-  { key: 'hrv', noun: 'HRV', verb: 'is', source: 'hrv' },
-  { key: 'walking_heart_rate', noun: 'Walking heart rate', verb: 'is', source: 'walking_heart_rate' },
-  { key: 'active_calories', noun: 'Active energy', verb: 'is', source: 'active_calories' },
-  { key: 'weight_lbs', noun: 'Weight', verb: 'is', source: 'weight_lbs' },
-  { key: 'vo2_max', noun: 'VO₂ max', verb: 'is', source: 'vo2_max' },
+  { key: 'steps', source: 'steps' },
+  { key: 'sleep', source: 'sleep' },
+  { key: 'resting_heart_rate', source: 'resting_heart_rate' },
+  { key: 'hrv', source: 'hrv' },
+  { key: 'walking_heart_rate', source: 'walking_heart_rate' },
+  { key: 'active_calories', source: 'active_calories' },
+  { key: 'weight_lbs', source: 'weight_lbs' },
+  { key: 'vo2_max', source: 'vo2_max' },
+];
+
+const HIGHLIGHT_WINDOWS: { window: '7d' | '30d' | '90d'; days: number }[] = [
+  { window: '7d', days: 7 },
+  { window: '30d', days: 30 },
+  { window: '90d', days: 90 },
 ];
 
 function sleepHours(day: HealthDay): number | null {
@@ -179,47 +183,39 @@ function average(values: number[]): number | null {
 }
 
 export function buildHighlights(days: HealthDay[], today = easternToday()): HighlightCard[] {
-  const recentFrom = addCalendarDays(today, -6);
-  const priorTo = addCalendarDays(recentFrom, -1);
-  const priorFrom = addCalendarDays(priorTo, -29);
+  const spanFrom = addCalendarDays(today, -89);
   const cards: HighlightCard[] = [];
   for (const spec of HIGHLIGHTS) {
     const metric = metricByKey(spec.source === 'sleep' ? 'sleep_total_hours' : spec.source);
     if (!metric) continue;
     const windowPoints: SeriesPoint[] = [];
-    const recentValues: number[] = [];
-    const priorValues: number[] = [];
     const ordered = [...days].sort((a, b) => a.log_date.localeCompare(b.log_date));
     for (const day of ordered) {
-      if (day.log_date < priorFrom || day.log_date > today) continue;
+      if (day.log_date < spanFrom || day.log_date > today) continue;
       const value = highlightValue(day, spec.source);
       if (value == null || !Number.isFinite(value)) continue;
       windowPoints.push({ date: day.log_date, value });
-      if (day.log_date >= recentFrom) recentValues.push(value);
-      else if (day.log_date >= priorFrom && day.log_date <= priorTo) priorValues.push(value);
     }
-    const recent = average(recentValues);
-    const prior = average(priorValues);
-    if (recent == null || prior == null || prior === 0) continue;
-    const pct = ((recent - prior) / Math.abs(prior)) * 100;
-    const rounded = Math.round(pct);
-    const direction: HighlightCard['direction'] = rounded === 0 ? 'flat' : rounded > 0 ? 'up' : 'down';
-    const sentence = direction === 'flat'
-      ? `${spec.noun} ${spec.verb} about the same vs your last 30 days`
-      : `${spec.noun} ${spec.verb} ${direction} ${Math.abs(rounded)}% vs your last 30 days`;
+    if (windowPoints.length === 0) continue;
+    const averages = HIGHLIGHT_WINDOWS.map(({ window, days: span }) => {
+      const from = addCalendarDays(today, -(span - 1));
+      const values = windowPoints.filter((point) => point.date >= from).map((point) => point.value);
+      const samples = values.length;
+      return {
+        window,
+        samples,
+        value: samples >= 3 ? average(values) : null,
+      };
+    });
     cards.push({
       key: spec.key,
       label: metric.label,
-      sentence,
-      direction,
-      pct: rounded,
-      recent,
-      prior,
       unit: spec.source === 'sleep' ? 'hr' : metric.unit,
       decimals: spec.source === 'sleep' ? 1 : metric.decimals,
       bpm: metric.bpm === true && spec.source !== 'sleep',
       color: metric.color,
       points: windowPoints,
+      averages,
     });
   }
   return cards;
@@ -326,12 +322,20 @@ export function isSeriesPayload(value: unknown): value is SeriesPayload {
   return true;
 }
 
+const HIGHLIGHT_WINDOW_NAMES = new Set(['7d', '30d', '90d']);
+
 export function isHighlightCard(value: unknown): value is HighlightCard {
   if (!value || typeof value !== 'object') return false;
   const card = value as HighlightCard;
-  if (typeof card.sentence !== 'string' || !card.sentence.includes('vs your last 30 days')) return false;
-  if (card.direction !== 'up' && card.direction !== 'down' && card.direction !== 'flat') return false;
-  if (typeof card.recent !== 'number' || typeof card.pct !== 'number') return false;
+  if (typeof card.key !== 'string' || typeof card.label !== 'string') return false;
+  if (!Array.isArray(card.averages) || card.averages.length === 0) return false;
+  const averagesOk = card.averages.every((avg) => {
+    if (!avg || typeof avg !== 'object') return false;
+    if (!HIGHLIGHT_WINDOW_NAMES.has(avg.window)) return false;
+    if (typeof avg.samples !== 'number' || !Number.isFinite(avg.samples)) return false;
+    return avg.value == null || (typeof avg.value === 'number' && Number.isFinite(avg.value));
+  });
+  if (!averagesOk) return false;
   return Array.isArray(card.points) && card.points.every(isPoint);
 }
 

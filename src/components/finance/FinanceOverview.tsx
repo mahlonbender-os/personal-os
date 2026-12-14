@@ -11,12 +11,12 @@ import { freshFetch } from '@/lib/freshFetch';
 import { easternToday, formatEasternMonthDay } from '@/lib/dates';
 import { money } from '@/lib/money';
 
-const CACHE_KEY = 'finance_overview_v13';
+const CACHE_KEY = 'finance_overview_v14';
 
 type Flow = { income: number; expenses: number; net: number; savingsRate: number | null };
 type Worth = { netWorth: number; totalAssets: number; totalLiabilities: number; mahlonNetWorth: number; asOf?: string };
 type Point = { date: string; net_worth: number; mahlon_net_worth?: number };
-type Bill = { id: string; name: string; amount: number; due_date: string | null; amount_type?: string; auto_amount?: boolean };
+type Bill = { id: string; name: string; amount: number; due_date: string | null; amount_type?: string; auto_amount?: boolean; card_balance?: boolean; balance_as_of?: string | null };
 type Tx = { id: string; merchant: string; amount: number; category?: string; date: string; type?: string };
 type Slice = { label: string; value: number };
 type Month = { month: string; income: number; expenses: number; savingsRate?: number | null };
@@ -105,6 +105,7 @@ export default function FinanceOverview({
   doneRef.current = onRefreshDone;
 
   const load = useCallback(async (fresh: boolean, stillCurrent: () => boolean) => {
+    try { localStorage.removeItem('finance_overview_v13'); } catch { /* ignore */ }
     if (!fresh) {
       const cached = readCache();
       if (cached) {
@@ -318,7 +319,12 @@ export default function FinanceOverview({
                   <p className="t-body-sm truncate text-white">{bill.name}</p>
                   <p className={`t-micro ${late ? 'text-debt' : 'text-muted'}`}>{duePhrase(due)} · {formatEasternMonthDay(due)}</p>
                 </div>
-                <p className={`shrink-0 font-mono text-[15px] ${late ? 'text-debt' : 'text-secondary'}`}>{money(bill.amount)}</p>
+                <div className="max-w-[50%] shrink-0 text-right">
+                  <p className={`font-mono text-[15px] ${late ? 'text-debt' : 'text-secondary'}`}>{money(bill.amount)}</p>
+                  {bill.card_balance ? (
+                    <p className="t-micro text-muted break-words">{bill.balance_as_of ? `as of ${bill.balance_as_of}` : 'balance'}</p>
+                  ) : null}
+                </div>
               </div>
             );
           })

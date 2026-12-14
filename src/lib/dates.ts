@@ -13,6 +13,16 @@ export function addCalendarDays(iso: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Whole calendar days from `earlier` to `later`. Negative when `later` is first. */
+export function calendarDaysBetween(earlier: string, later: string): number | null {
+  const from = earlier.slice(0, 10);
+  const to = later.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return null;
+  const [fy, fm, fd] = from.split('-').map(Number);
+  const [ty, tm, td] = to.split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
+}
+
 /** Shift a YYYY-MM-DD calendar date by whole months, clamping the day. */
 export function addCalendarMonths(iso: string, delta: number): string {
   const [year, month, day] = iso.slice(0, 10).split('-').map(Number);

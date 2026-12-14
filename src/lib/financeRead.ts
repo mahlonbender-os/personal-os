@@ -3,6 +3,7 @@ import {
   FINANCE_SHEET_SOURCE,
   FINANCE_USER_ID,
   FinanceWorkbook,
+  SheetBill,
   SheetTransaction,
   easternToday,
   loadFinanceWorkbook,
@@ -150,7 +151,128 @@ export function billPayload(bill: FinanceWorkbook['bills'][number]) {
     notes: bill.notes,
     autopay: bill.autopay,
     fund_from_heloc: bill.fundFromHeloc,
+    current_balance: bill.currentBalance,
+    balance_as_of: bill.balanceAsOf,
   };
+}
+
+/** Trimmed, case-insensitive match. Curly apostrophes fold so BJ's still matches. */
+export function balanceMatchKey(name: string): string {
+  return name.replace(/[\u2018\u2019\u201B\u2032]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+export type DailyBalances = {
+  date: string;
+  balances: Record<string, number>;
+};
+
+function numericBalances(raw: unknown): Record<string, number> {
+  let record: unknown = raw;
+  if (typeof raw === 'string') {
+    try { record = JSON.parse(raw); } catch { return {}; }
+  }
+  if (!record || typeof record !== 'object') return {};
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(record as Record<string, unknown>)) {
+    if (value == null || value === '') continue;
+    const n = parseFloat(String(value));
+    if (Number.isFinite(n)) out[key] = n;
+  }
+  return out;
+}
+
+function slashDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.slice(0, 10));
+  if (!match) return iso;
+  return `${Number(match[2])}/${Number(match[3])}/${match[1]}`;
+}
+
+export function lookupDailyBalance(balances: Record<string, number>, name: string): number | null {
+  const key = balanceMatchKey(name);
+  if (!key) return null;
+  for (const [label, value] of Object.entries(balances)) {
+    if (balanceMatchKey(label) !== key || !Number.isFinite(value)) continue;
+    return value;
+  }
+  return null;
+}
+
+function balanceNotTracked(value: string): boolean {
+  return value.toLowerCase().includes('not tracked');
+}
+
+function isMortgageName(name: string, category = ''): boolean {
+  return balanceMatchKey(`${name} ${category}`).includes('mortgage');
+}
+
+export type CardBalanceBill = {
+  name: string;
+  category?: string | null;
+  amount: number;
+  amount_type?: string | null;
+  current_balance?: number | null;
+  balance_as_of?: string | null;
+  card_balance?: boolean;
+};
+
+/**
+ * Varies card bills: sheet Current Balance (including 0), then the latest daily
+ * snapshot keyed by bill name, then leave the bill as Varies. "not tracked" and
+ * mortgage rows are left unchanged.
+ */
+export function applyBillCardBalance<T extends CardBalanceBill>(bill: T, daily: DailyBalances | null): T {
+  const type = String(bill.amount_type || '');
+  if (!type.toLowerCase().startsWith('var')) return bill;
+  if (isMortgageName(bill.name, bill.category || '')) return bill;
+  const asOf = String(bill.balance_as_of || '');
+  if (balanceNotTracked(asOf)) return bill;
+  if (typeof bill.current_balance === 'number' && Number.isFinite(bill.current_balance)) {
+    return { ...bill, amount: bill.current_balance, card_balance: true, balance_as_of: asOf };
+  }
+  if (!daily) return bill;
+  const found = lookupDailyBalance(daily.balances, bill.name);
+  if (found == null) return bill;
+  return { ...bill, amount: Math.abs(found), card_balance: true, balance_as_of: slashDate(daily.date) };
+}
+
+/** Current balance for a debt-tab card, using the same sources as a Varies card bill. */
+export function currentCardBalance(name: string, bills: SheetBill[], daily: DailyBalances | null): { amount: number; asOf: string } | null {
+  const bill = bills.find((row) => balanceMatchKey(row.name) === balanceMatchKey(name));
+  if (bill && balanceNotTracked(bill.balanceAsOf)) return null;
+  if (bill && isMortgageName(bill.name, bill.category)) return null;
+  if (bill && bill.amountType.toLowerCase().startsWith('var') && bill.currentBalance != null && Number.isFinite(bill.currentBalance)) {
+    return { amount: Math.abs(bill.currentBalance), asOf: bill.balanceAsOf };
+  }
+  if (!daily) return null;
+  const found = lookupDailyBalance(daily.balances, name);
+  if (found == null) return null;
+  return { amount: Math.abs(found), asOf: slashDate(daily.date) };
+}
+
+/** Newest net_worth_daily row. A failed read leaves card bills on the sheet value only. */
+export async function readLatestDailyBalances(): Promise<DailyBalances | null> {
+  try {
+    const supabase = serviceClient();
+    const { data, error } = await supabase
+      .from('net_worth_daily')
+      .select('snapshot_date, balances')
+      .eq('user_id', FINANCE_USER_ID)
+      .order('snapshot_date', { ascending: false })
+      .limit(1);
+    if (error) {
+      console.error(`[finance] daily_balances_failed ${String(error.message || '').slice(0, 180)}`);
+      return null;
+    }
+    const row = data?.[0];
+    if (!row) return null;
+    const date = String(row.snapshot_date || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    return { date, balances: numericBalances(row.balances) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'daily balances failed';
+    console.error(`[finance] daily_balances_failed ${message.slice(0, 180)}`);
+    return null;
+  }
 }
 
 export function upcomingBills(book: FinanceWorkbook, today = easternToday()) {

@@ -173,19 +173,24 @@ export type SeriesPayload = {
   latest: SeriesPoint | null;
 };
 
+export type HighlightWindow = '7d' | '30d' | '90d';
+
+export type HighlightAverage = {
+  window: HighlightWindow;
+  samples: number;
+  /** Null when fewer than 3 days in the window have a reading. */
+  value: number | null;
+};
+
 export type HighlightCard = {
   key: string;
   label: string;
-  sentence: string;
-  direction: 'up' | 'down' | 'flat';
-  pct: number;
-  recent: number;
-  prior: number;
   unit: string;
   decimals: number;
   bpm: boolean;
   color: string;
   points: SeriesPoint[];
+  averages: HighlightAverage[];
 };
 
 export type MetricListItem = {

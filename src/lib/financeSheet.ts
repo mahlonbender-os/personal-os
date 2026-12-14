@@ -65,6 +65,20 @@ export function parseMoney(val: unknown): number {
   return neg ? -Math.abs(n) : Math.abs(n);
 }
 
+/** Blank, a dash, or text that is not a number is null. A real 0 stays 0. */
+export function parseMoneyOrNull(val: unknown): number | null {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  if (val == null) return null;
+  let s = String(val).trim().replace(/\u2212/g, '-');
+  if (!s || s === '—' || s === '-' || s === '–') return null;
+  const neg = s.startsWith('-') || (s.includes('(') && s.includes(')'));
+  s = s.replace(/[$,\s()]/g, '');
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  const n = parseFloat(s);
+  if (!Number.isFinite(n)) return null;
+  return neg ? -Math.abs(n) : n;
+}
+
 export function parsePercentOrNull(val: unknown): number | null {
   if (val == null) return null;
   const s = String(val).trim();
@@ -191,6 +205,18 @@ export interface SheetBill {
   autopay: boolean;
   fundFromHeloc: boolean;
   dueDate: string | null;
+  /** Current Balance column. Null when the cell is blank or not a number. 0 is kept. */
+  currentBalance: number | null;
+  /** Balance As Of column, such as "12/14/2026 (Plaid)" or "not tracked". */
+  balanceAsOf: string;
+}
+
+export interface SheetCreditScore {
+  date: string;
+  score: number;
+  model: string;
+  bureau: string;
+  source: string;
 }
 
 export interface FinanceWorkbook {
@@ -565,9 +591,38 @@ export function parseBills(rows: string[][], today = easternToday()): SheetBill[
       autopay: isYes(cell(row, headers, 'Autopay')),
       fundFromHeloc: isYes(cell(row, headers, 'Fund from HELOC first?')),
       dueDate: dueDay ? nextDueDate(dueDay, today) : null,
+      currentBalance: parseMoneyOrNull(cell(row, headers, 'Current Balance')),
+      balanceAsOf: cell(row, headers, 'Balance As Of'),
     });
   }
   return out;
+}
+
+/** Newest first. Rows without a date and a numeric score are skipped. An empty tab returns []. */
+export function parseCreditScores(rows: string[][]): SheetCreditScore[] {
+  const headerIdx = findHeaderRow(rows, 'Date');
+  if (headerIdx < 0) return [];
+  const headers = headerMap(rows[headerIdx] || []);
+  if (lookup(headers, 'Score') == null) return [];
+  const out: (SheetCreditScore & { row: number })[] = [];
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const row = rows[i] || [];
+    const date = normalizeSheetDate(cell(row, headers, 'Date'));
+    const scoreRaw = cell(row, headers, 'Score').replace(/[^\d-]/g, '');
+    if (!date || !scoreRaw) continue;
+    const score = parseInt(scoreRaw, 10);
+    if (!Number.isFinite(score) || score <= 0) continue;
+    out.push({
+      row: i,
+      date,
+      score,
+      model: cell(row, headers, 'Model'),
+      bureau: cell(row, headers, 'Bureau'),
+      source: cell(row, headers, 'Source'),
+    });
+  }
+  out.sort((a, b) => b.date.localeCompare(a.date) || b.row - a.row);
+  return out.map(({ date, score, model, bureau, source }) => ({ date, score, model, bureau, source }));
 }
 
 export function parseFinanceTables(tables: FinanceTables, today = easternToday()): FinanceWorkbook {
@@ -713,6 +768,36 @@ function asGrid(values: unknown[][] | undefined): string[][] {
   return (values || []).map((row) => (row || []).map((cell) => (cell == null ? '' : String(cell))));
 }
 
+async function fetchSheetValues(accessToken: string, ranges: string[]): Promise<{ range?: string; values?: unknown[][] }[]> {
+  const sheetId = financeSheetId();
+  const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values:batchGet`);
+  for (const range of ranges) url.searchParams.append('ranges', range);
+  url.searchParams.set('valueRenderOption', 'FORMATTED_VALUE');
+  url.searchParams.set('dateTimeRenderOption', 'FORMATTED_STRING');
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Finance sheet read failed (${res.status}): ${body.slice(0, 280)}`);
+  }
+  const json = await res.json();
+  return json.valueRanges || [];
+}
+
+/** Credit Score tab. A missing tab or a failed read returns [] so logged scores can still show. */
+export async function loadCreditScores(accessToken: string): Promise<SheetCreditScore[]> {
+  try {
+    const ranges = await fetchSheetValues(accessToken, ["'Credit Score'!A:Z"]);
+    return parseCreditScores(asGrid(ranges[0]?.values));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'credit score sheet read failed';
+    console.error(`[finance] credit_score_sheet_failed ${message.slice(0, 180)}`);
+    return [];
+  }
+}
+
 export async function loadFinanceWorkbook(accessToken: string, opts?: { fresh?: boolean }): Promise<FinanceWorkbook> {
   const key = accessToken.slice(-16);
   const now = Date.now();
@@ -724,25 +809,11 @@ export async function loadFinanceWorkbook(accessToken: string, opts?: { fresh?: 
   if (!opts?.fresh && inflight && inflight.key === key) return inflight.promise;
   if (opts?.fresh && inflight?.fresh && inflight.key === key) return inflight.promise;
 
-  const sheetId = financeSheetId();
   const ranges = ['Txns!A:Z', 'Balances!A:AZ', 'Monthly!A:AZ', 'Debt!A:Z', 'Bills!A:Z'];
-  const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values:batchGet`);
-  for (const range of ranges) url.searchParams.append('ranges', range);
-  url.searchParams.set('valueRenderOption', 'FORMATTED_VALUE');
-  url.searchParams.set('dateTimeRenderOption', 'FORMATTED_STRING');
 
   const ticket = ++sheetReadSeq;
   const promise = (async () => {
-    const res = await fetch(url.toString(), {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: 'no-store',
-    });
-    if (!res.ok) {
-      const body = await res.text();
-      throw new Error(`Finance sheet read failed (${res.status}): ${body.slice(0, 280)}`);
-    }
-    const json = await res.json();
-    const valueRanges: { range?: string; values?: unknown[][] }[] = json.valueRanges || [];
+    const valueRanges = await fetchSheetValues(accessToken, ranges);
     const grid = (name: string) => {
       const hit = valueRanges.find((r) => (r.range || '').replace(/'/g, '').toLowerCase().startsWith(`${name.toLowerCase()}!`));
       return asGrid(hit?.values);

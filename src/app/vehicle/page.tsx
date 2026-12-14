@@ -41,6 +41,41 @@ function renewalColor(d: string) {
   return days < 0 ? 'var(--red)' : days < 30 ? 'var(--amber)' : 'var(--green)';
 }
 
+function easternDay(): string {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' });
+}
+
+function isPastDue(value: unknown): boolean {
+  const day = String(value || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  return day < easternDay();
+}
+
+function reading(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  const n = parseFloat(String(value));
+  return Number.isFinite(n) ? n : null;
+}
+
+const OIL_INTERVAL_MILES = 10000;
+
+function latestFuelOdometer(entries: { date?: string; odometer?: unknown }[]): number | null {
+  const ranked = entries
+    .map((entry) => ({ date: String(entry.date || ''), odometer: reading(entry.odometer) }))
+    .filter((entry): entry is { date: string; odometer: number } => entry.odometer != null && entry.date.length > 0)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.odometer - a.odometer);
+  return ranked[0]?.odometer ?? null;
+}
+
+function newestOilMileage(entries: { date?: string; service_type?: string; mileage?: unknown }[]): number | null {
+  const ranked = entries
+    .filter((entry) => entry.service_type === 'Oil Change')
+    .map((entry) => ({ date: String(entry.date || ''), mileage: reading(entry.mileage) }))
+    .filter((entry): entry is { date: string; mileage: number } => entry.mileage != null)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.mileage - a.mileage);
+  return ranked[0]?.mileage ?? null;
+}
+
 function mapsUrl(q: string) {
   return `https://maps.google.com/?q=${encodeURIComponent(q)}`;
 }
@@ -129,6 +164,10 @@ export default function VehiclePage() {
   const milesUntilOil = nextOilChangeMiles != null && currentMileage != null
     ? nextOilChangeMiles - currentMileage
     : null;
+  const fuelOdometer = latestFuelOdometer(fuelEntries);
+  const oilMileage = newestOilMileage(maintEntries);
+  const milesSinceOil = fuelOdometer != null && oilMileage != null ? fuelOdometer - oilMileage : null;
+  const oilAmber = milesSinceOil != null && milesSinceOil * 10 >= OIL_INTERVAL_MILES * 9;
 
   const fuelYear = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' }).slice(0, 4);
   const yr = fuelYear;
@@ -348,6 +387,13 @@ export default function VehiclePage() {
                       )}
                     </>
                   ) : <p className="text-muted text-sm mt-1">No log detected</p>}
+                  {milesSinceOil != null && (
+                    <div className="mt-3 border-t border-hairline pt-3">
+                      <p className="text-muted text-xs uppercase tracking-wide font-mono">Miles since last oil change</p>
+                      <p className={`text-xl font-mono font-bold ${oilAmber ? 'text-amber' : 'text-white'}`}>{milesSinceOil.toLocaleString()}</p>
+                      <p className={`text-[11px] mt-0.5 font-mono ${oilAmber ? 'text-amber' : 'text-muted'}`}>of 10,000 mi</p>
+                    </div>
+                  )}
                 </div>
                 <div className="bg-surface-2 border border-hairline rounded-2xl p-4">
                   <p className="text-muted text-xs uppercase tracking-wide mb-1.5 font-mono">Fuel Efficiency</p>
@@ -375,14 +421,24 @@ export default function VehiclePage() {
                   <p className="text-white font-semibold mb-3">Regulatory Renewals</p>
                   <div className="space-y-2">
                     {vehicleInfo.registration_expires && (
-                      <div className="flex items-center justify-between">
-                        <p className="text-secondary text-sm">Registration Expiry</p>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-secondary text-sm">Registration Expiry</p>
+                          {isPastDue(vehicleInfo.registration_expires) ? (
+                            <p className="text-[11px] font-semibold text-amber">Past due — check or update</p>
+                          ) : null}
+                        </div>
                         <p className="text-sm font-mono font-bold" style={{ color: renewalColor(vehicleInfo.registration_expires) }}>{fmtDate(vehicleInfo.registration_expires)}</p>
                       </div>
                     )}
                     {vehicleInfo.inspection_expires && (
-                      <div className="flex items-center justify-between">
-                        <p className="text-secondary text-sm">Inspection Stickers</p>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-secondary text-sm">Inspection Stickers</p>
+                          {isPastDue(vehicleInfo.inspection_expires) ? (
+                            <p className="text-[11px] font-semibold text-amber">Past due — check or update</p>
+                          ) : null}
+                        </div>
                         <p className="text-sm font-mono font-bold" style={{ color: renewalColor(vehicleInfo.inspection_expires) }}>{fmtDate(vehicleInfo.inspection_expires)}</p>
                       </div>
                     )}

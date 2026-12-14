@@ -11,7 +11,7 @@ export async function GET() {
   if (denied) return denied;
 
   const today = easternToday();
-  const since = addCalendarDays(today, -36);
+  const since = addCalendarDays(today, -89);
   const { data, error } = await healthDb()
     .from('health_logs')
     .select(healthLogSelect())
@@ -19,7 +19,7 @@ export async function GET() {
     .gte('log_date', since)
     .lte('log_date', today)
     .order('log_date', { ascending: true })
-    .limit(80);
+    .limit(200);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500, ...NO_STORE });
 
