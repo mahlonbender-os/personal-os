@@ -56,11 +56,11 @@ import { isYoyPayload, type YoyPayload } from '@/lib/healthYoy';
 
 const SUMMARY_KEY = 'health-summary-v1';
 const HIGHLIGHTS_KEY = 'health-highlights-v2';
-const WORKOUTS_KEY = 'health-workouts-v2';
+const WORKOUTS_KEY = 'health-workouts-v3';
 const METRICS_KEY = 'health-metrics-v1';
 const GOALS_KEY = 'health-goals-v1';
 const YOY_KEY = 'health-yoy-v1';
-const LIFTS_KEY = 'health-lifts-v1';
+const LIFTS_KEY = 'health-lifts-v2';
 const RETIRED_KEYS = [
   'health-module-latest',
   'health-module-latest-v2',
@@ -68,6 +68,8 @@ const RETIRED_KEYS = [
   'health-trends-v1',
   'health-highlights-v1',
   'health-workouts-v1',
+  'health-workouts-v2',
+  'health-lifts-v1',
 ];
 
 const TABS = [

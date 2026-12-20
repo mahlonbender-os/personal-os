@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { addCalendarDays, easternToday } from '@/lib/dates';
-import { loadHealthWorkouts, WORKOUT_COLUMNS } from '@/lib/healthLoad';
+import { easternToday } from '@/lib/dates';
+import { loadHealthWorkouts, loadLiftSessions, WORKOUT_COLUMNS } from '@/lib/healthLoad';
 import { parseWorkout } from '@/lib/healthRead';
 import {
   countInRange,
@@ -38,18 +38,22 @@ export async function GET(request: Request) {
     return NextResponse.json({ workout }, NO_STORE);
   }
 
-  const { workouts, error } = await loadHealthWorkouts(today);
-  if (error) return NextResponse.json({ error }, { status: 500, ...NO_STORE });
+  const [{ workouts, error }, lifts] = await Promise.all([
+    loadHealthWorkouts(today),
+    loadLiftSessions(),
+  ]);
+  if (error || lifts.error) {
+    return NextResponse.json({ error: error || lifts.error }, { status: 500, ...NO_STORE });
+  }
 
   const display = mergeOutdoorWalkSegments(workouts);
   const week = weekWindow(today);
   const month = monthWindow(today);
-  const gymDates = gymDayDates(workouts);
+  const gymDates = gymDayDates(workouts, lifts.sessions.map((session) => session.session_date));
   const walks = outdoorWalks(workouts);
-  const listFrom = addCalendarDays(today, -120);
 
   return NextResponse.json({
-    workouts: display.filter((workout) => workout.workout_date >= listFrom),
+    workouts: display.slice(0, 300),
     counts: {
       week_gym_days: countInRange(gymDates, week.from, week.to),
       week_walks: walks.filter((walk) => walk.workout_date >= week.from && walk.workout_date <= week.to).length,

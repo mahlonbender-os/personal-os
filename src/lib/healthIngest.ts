@@ -123,16 +123,22 @@ function toKcal(qty: number, units: string): number {
   return qty;
 }
 
-export function toKilometers(qty: number, units: string): number {
+const MILE_STEP_MAX = 0.00068;
+
+export function toKilometers(qty: number, units: string, steps?: number | null): number {
   const u = units.toLowerCase().trim();
   if (u.includes('kilometer') || u.includes('km')) return qty;
   if (u.includes('mile') || u === 'mi' || /\bmi\b/.test(u)) return qty * KM_PER_MILE;
   if (u.includes('meter') || u === 'm' || /\bm\b/.test(u)) return qty / 1000;
   if (u.includes('yard') || /\byd\b/.test(u)) return qty * 0.0009144;
   if (u.includes('foot') || u.includes('feet') || /\bft\b/.test(u)) return qty * 0.0003048;
-  // Health Auto Export sends miles when units are missing or formatted oddly.
-  // Explicit km/kilometer inputs above stay unchanged.
-  return qty * KM_PER_MILE;
+  // Missing or unrecognized units: infer from distance per step when steps exist.
+  // Typical mile/step is ~0.0005–0.0006; typical km/step is ~0.0008–0.001.
+  if (steps != null && Number.isFinite(steps) && steps > 0) {
+    return qty / steps < MILE_STEP_MAX ? qty * KM_PER_MILE : qty;
+  }
+  // Live HAE has been storing true kilometers; do not inflate when steps are absent.
+  return qty;
 }
 
 /** Apple Watch often omits InBed. Time in bed is asleep plus awake. */
@@ -479,7 +485,7 @@ function planLogs(metrics: unknown[]): { names: string[]; logs: Record<string, u
       active_calories: int(activeCals),
       total_calories: int(totalCals),
       bmr: num(basalCals),
-      distance_km: distanceQty == null ? null : toKilometers(distanceQty, distanceUnits),
+      distance_km: distanceQty == null ? null : toKilometers(distanceQty, distanceUnits, qtySum(bucket('step_count'))),
       flights_climbed: int(qtySum(bucket('flights_climbed'))),
       activity_minutes: int(qtySum(bucket('apple_exercise_time'))),
       stand_hours: int(qtySum(bucket('apple_stand_hour'))),

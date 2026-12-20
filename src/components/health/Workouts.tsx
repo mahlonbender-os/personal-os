@@ -149,11 +149,17 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function WorkoutDetail({ id, fallback }: { id: string; fallback?: WorkoutRecord }) {
-  const [workout, setWorkout] = useState<WorkoutRecord | null>(fallback ?? null);
+export function WorkoutDetail({ id, fallback }: { id: string; fallback?: CountedWorkout }) {
+  const merged = (fallback?.merged_count ?? 1) > 1;
+  const [workout, setWorkout] = useState<CountedWorkout | null>(fallback ?? null);
   const [loading, setLoading] = useState(!fallback);
 
   useEffect(() => {
+    if (merged) {
+      setWorkout(fallback ?? null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -169,7 +175,7 @@ export function WorkoutDetail({ id, fallback }: { id: string; fallback?: Workout
       }
     })();
     return () => { cancelled = true; };
-  }, [id]);
+  }, [fallback, id, merged]);
 
   if (loading && !workout) {
     return (
@@ -212,6 +218,7 @@ export function WorkoutDetail({ id, fallback }: { id: string; fallback?: Workout
         <p className="t-micro mt-1 text-muted">
           {workout.is_indoor == null ? '' : workout.is_indoor ? 'Indoor' : 'Outdoor'}
           {workout.source_name ? `${workout.is_indoor == null ? '' : ' · '}${workout.source_name}` : ''}
+          {workout.merged_count && workout.merged_count > 1 ? ` · ${workout.merged_count} segments` : ''}
         </p>
       </div>
       {facts.length > 0 ? (

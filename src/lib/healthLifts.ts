@@ -202,7 +202,7 @@ export function buildLiftsPayload(sessions: LiftSession[], sets: LiftSet[]): Lif
     Array.from(map.values()).sort((a, b) => b.volume_lbs - a.volume_lbs || a.label.localeCompare(b.label));
 
   return {
-    sessions: detailed.slice(0, 40),
+    sessions: detailed,
     prs: exercisePrs(sessions, sets),
     weekly,
     monthly,

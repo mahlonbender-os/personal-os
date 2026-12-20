@@ -27,7 +27,7 @@ export function LiftList({
         <section className="space-y-2">
           <p className="t-label px-1 text-muted">Exercise PRs</p>
           <Card className="overflow-hidden">
-            {payload.prs.slice(0, 12).map((pr, index) => (
+            {payload.prs.map((pr, index) => (
               <div key={pr.exercise_name} className={`px-4 py-3 ${index > 0 ? 'border-t border-hairline' : ''}`}>
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="t-body-sm min-w-0 truncate text-white">{pr.exercise_name}</p>
@@ -71,17 +71,17 @@ export function LiftList({
         </section>
       ) : null}
 
-      {payload.splits.muscle_group.length > 0 ? (
+      {payload.splits.name.length > 0 || payload.splits.muscle_group.length > 0 ? (
         <section className="space-y-2">
           <p className="t-label px-1 text-muted">Split / focus</p>
           <Card className="overflow-hidden">
-            {payload.splits.workout_type.slice(0, 4).map((row, index) => (
-              <div key={`type-${row.key}`} className={`flex items-center justify-between gap-3 px-4 py-3 ${index > 0 ? 'border-t border-hairline' : ''}`}>
+            {payload.splits.name.map((row, index) => (
+              <div key={`name-${row.key}`} className={`flex items-center justify-between gap-3 px-4 py-3 ${index > 0 ? 'border-t border-hairline' : ''}`}>
                 <p className="t-body-sm text-white">{row.label}</p>
                 <p className="t-caption font-mono text-muted">{row.sessions} sessions</p>
               </div>
             ))}
-            {payload.splits.muscle_group.slice(0, 6).map((row) => (
+            {payload.splits.muscle_group.map((row) => (
               <div key={`muscle-${row.key}`} className="flex items-center justify-between gap-3 border-t border-hairline px-4 py-3">
                 <p className="t-caption text-secondary">{row.label}</p>
                 <p className="t-caption font-mono text-white">{formatVolume(row.volume_lbs)}</p>

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { deriveSleepInBedHours, planHealthIngest, toKilometers } from '../src/lib/healthIngest';
 import { epley1rm, exercisePrs, type LiftSession, type LiftSet } from '../src/lib/healthLifts';
-import { mergeOutdoorWalkSegments } from '../src/lib/healthWorkouts';
+import { gymDayDates, mergeOutdoorWalkSegments } from '../src/lib/healthWorkouts';
 import type { WorkoutRecord } from '../src/lib/healthMetrics';
 
 const results: string[] = [];
@@ -36,24 +36,48 @@ function workout(partial: Partial<WorkoutRecord> & Pick<WorkoutRecord, 'id' | 'w
   };
 }
 
-close(toKilometers(2, 'km'), 2, 'explicit km stays km');
+close(toKilometers(2, 'km', 10000), 2, 'explicit km stays km even with steps');
 close(toKilometers(2, 'kilometer'), 2, 'explicit kilometer stays km');
 close(toKilometers(2, 'mi'), 2 * 1.609344, 'miles convert to km');
-close(toKilometers(2, ''), 2 * 1.609344, 'missing units treated as miles');
 close(toKilometers(2, 'Miles'), 2 * 1.609344, 'Miles label converts');
-pass('distance unit fix keeps km and converts missing or mile units');
+close(toKilometers(5, '', 10000), 5 * 1.609344, 'missing units + mile/step ratio convert');
+close(toKilometers(8.5, '', 10000), 8.5, 'missing units + km/step ratio stay km');
+close(toKilometers(8.5, 'steps', 10000), 8.5, 'unrecognized units use the step ratio');
+pass('distance unit fix keeps km, converts miles, and infers missing units from steps');
 
-const missingUnits = planHealthIngest({
+const missingMileUnits = planHealthIngest({
   data: {
     metrics: [
       {
         name: 'walking_running_distance',
-        data: [{ date: '2026-12-16 12:00:00 -0500', qty: 3 }],
+        data: [{ date: '2026-12-16 12:00:00 -0500', qty: 5 }],
+      },
+      {
+        name: 'step_count',
+        units: 'count',
+        data: [{ date: '2026-12-16 12:00:00 -0500', qty: 10000 }],
       },
     ],
   },
 });
-close(Number(missingUnits.logs[0]?.distance_km), 3 * 1.609344, 'HAE payload without units stores km');
+close(Number(missingMileUnits.logs[0]?.distance_km), 5 * 1.609344, 'HAE miles without units store km');
+
+const missingKmUnits = planHealthIngest({
+  data: {
+    metrics: [
+      {
+        name: 'walking_running_distance',
+        data: [{ date: '2026-12-17 12:00:00 -0500', qty: 8.5 }],
+      },
+      {
+        name: 'step_count',
+        units: 'count',
+        data: [{ date: '2026-12-17 12:00:00 -0500', qty: 10000 }],
+      },
+    ],
+  },
+});
+close(Number(missingKmUnits.logs[0]?.distance_km), 8.5, 'HAE km without units stay km');
 
 const kmUnits = planHealthIngest({
   data: {
@@ -130,6 +154,20 @@ assert.equal(combined.merged_count, 2);
 close(Number(combined.distance_mi), 2.1, 'merged walk distance');
 assert.equal(merged.some((row) => row.workout_type === 'Other'), false);
 pass('outdoor walk segments within 10 minutes merge and Other is dropped');
+
+assert.deepEqual(
+  gymDayDates([
+    workout({
+      id: 'gym',
+      workout_type: 'Traditional Strength Training',
+      workout_date: '2026-12-16',
+      started_at: '2026-12-16T21:48:58.000Z',
+      is_indoor: true,
+    }),
+  ], ['2026-12-17']),
+  ['2026-12-16', '2026-12-17'],
+);
+pass('gym-day counts include lift-session dates with no Watch workout');
 
 assert.equal(epley1rm(200, 1), 200);
 close(epley1rm(200, 10), 200 * (1 + 10 / 30), 'Epley 10 reps');
