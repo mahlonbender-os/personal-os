@@ -17,8 +17,11 @@ import {
 import PullToRefresh from '@/components/PullToRefresh';
 import Modal from '@/components/Modal';
 import { ActivityRings, WeekRingStrip } from '@/components/health/ActivityRings';
+import { GoalTracker } from '@/components/health/GoalTracker';
+import { LiftDetail, LiftList } from '@/components/health/Lifts';
 import { MetricDetail, clearSeriesCache } from '@/components/health/MetricDetail';
 import { WorkoutDetail, WorkoutList } from '@/components/health/Workouts';
+import { YearCompare } from '@/components/health/YearCompare';
 import { Card } from '@/components/ui/Card';
 import { Donut, Sparkline } from '@/components/ui/Chart';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -26,6 +29,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { ICON_STROKE } from '@/components/ui/icons';
 import { clearStorageKeys, freshFetch } from '@/lib/freshFetch';
 import { easternToday, formatEasternMonthDay, formatEasternWeekday } from '@/lib/dates';
+import { isGoalTrackerPayload, type GoalTrackerPayload } from '@/lib/healthGoals';
+import { isLiftsPayload, type LiftsPayload } from '@/lib/healthLifts';
 import {
   HEALTH_CATEGORIES,
   formatHealthValue,
@@ -35,7 +40,6 @@ import {
   type MetricListItem,
   type RingPeriod,
   type SummaryPayload,
-  type WorkoutRecord,
 } from '@/lib/healthMetrics';
 import {
   isHighlightCard,
@@ -44,27 +48,47 @@ import {
   isMetricsResponse,
   isSummaryPayload,
   isWorkoutList,
-  isWorkoutsResponse,
   metricsInCategory,
 } from '@/lib/healthRead';
 import { parseHealthNumber } from '@/lib/healthTrends';
+import type { CountedWorkout } from '@/lib/healthWorkouts';
+import { isYoyPayload, type YoyPayload } from '@/lib/healthYoy';
 
 const SUMMARY_KEY = 'health-summary-v1';
 const HIGHLIGHTS_KEY = 'health-highlights-v2';
-const WORKOUTS_KEY = 'health-workouts-v1';
+const WORKOUTS_KEY = 'health-workouts-v2';
 const METRICS_KEY = 'health-metrics-v1';
-const RETIRED_KEYS = ['health-module-latest', 'health-module-latest-v2', 'health-module-history', 'health-trends-v1', 'health-highlights-v1'];
+const GOALS_KEY = 'health-goals-v1';
+const YOY_KEY = 'health-yoy-v1';
+const LIFTS_KEY = 'health-lifts-v1';
+const RETIRED_KEYS = [
+  'health-module-latest',
+  'health-module-latest-v2',
+  'health-module-history',
+  'health-trends-v1',
+  'health-highlights-v1',
+  'health-workouts-v1',
+];
 
 const TABS = [
   { id: 'summary', label: 'Summary' },
   { id: 'workouts', label: 'Workouts' },
+  { id: 'lifts', label: 'Lifts' },
 ] as const;
 
 type HealthTab = (typeof TABS)[number]['id'];
 type ModalState =
   | { kind: 'metric'; key: string }
   | { kind: 'workout'; id: string }
+  | { kind: 'lift'; id: string }
   | { kind: 'all' };
+
+type WorkoutCounts = {
+  week_gym_days: number;
+  week_walks: number;
+  month_gym_days: number;
+  month_walks: number;
+};
 
 const CATEGORY_ICONS: Record<HealthCategoryId, LucideIcon> = {
   activity: Activity,
@@ -108,25 +132,46 @@ function isHighlightList(value: unknown): value is HighlightCard[] {
   return Array.isArray(value) && value.every(isHighlightCard);
 }
 
+function isWorkoutCounts(value: unknown): value is WorkoutCounts {
+  if (!value || typeof value !== 'object') return false;
+  const counts = value as WorkoutCounts;
+  return [counts.week_gym_days, counts.week_walks, counts.month_gym_days, counts.month_walks]
+    .every((item) => typeof item === 'number' && Number.isFinite(item));
+}
+
+function isWorkoutsPayload(value: unknown): value is { workouts: CountedWorkout[]; counts?: WorkoutCounts } {
+  if (!value || typeof value !== 'object') return false;
+  const payload = value as { workouts?: unknown; counts?: unknown };
+  if (!isWorkoutList(payload.workouts)) return false;
+  return payload.counts == null || isWorkoutCounts(payload.counts);
+}
+
 export default function HealthPage() {
   const [tab, setTab] = useState<HealthTab>('summary');
   const [period, setPeriod] = useState<RingPeriod>('D');
   const [openCategory, setOpenCategory] = useState<HealthCategoryId | null>(null);
   const [summary, setSummary] = useState<SummaryPayload | null>(null);
   const [highlights, setHighlights] = useState<HighlightCard[]>([]);
-  const [workouts, setWorkouts] = useState<WorkoutRecord[]>([]);
+  const [workouts, setWorkouts] = useState<CountedWorkout[]>([]);
+  const [workoutCounts, setWorkoutCounts] = useState<WorkoutCounts | null>(null);
   const [metrics, setMetrics] = useState<MetricListItem[]>([]);
+  const [goals, setGoals] = useState<GoalTrackerPayload | null>(null);
+  const [yoy, setYoy] = useState<YoyPayload | null>(null);
+  const [lifts, setLifts] = useState<LiftsPayload | null>(null);
   const [booting, setBooting] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [modal, setModal] = useState<ModalState | null>(null);
   const closeModal = useCallback(() => setModal(null), []);
 
   const applyPayloads = useCallback(async (fresh: boolean) => {
-    const [summaryRes, highlightRes, workoutRes, metricRes] = await Promise.all([
+    const [summaryRes, highlightRes, workoutRes, metricRes, goalsRes, yoyRes, liftsRes] = await Promise.all([
       freshFetch('/api/health/summary', { fresh }).then((res) => (res.ok ? res.json() : null)).catch(() => null),
       freshFetch('/api/health/highlights', { fresh }).then((res) => (res.ok ? res.json() : null)).catch(() => null),
       freshFetch('/api/health/workouts', { fresh }).then((res) => (res.ok ? res.json() : null)).catch(() => null),
       freshFetch('/api/health/metrics', { fresh }).then((res) => (res.ok ? res.json() : null)).catch(() => null),
+      freshFetch('/api/health/goals', { fresh }).then((res) => (res.ok ? res.json() : null)).catch(() => null),
+      freshFetch('/api/health/yoy', { fresh }).then((res) => (res.ok ? res.json() : null)).catch(() => null),
+      freshFetch('/api/health/lifts', { fresh }).then((res) => (res.ok ? res.json() : null)).catch(() => null),
     ]);
     if (isSummaryPayload(summaryRes)) {
       setSummary(summaryRes);
@@ -136,13 +181,26 @@ export default function HealthPage() {
       setHighlights(highlightRes.cards);
       writeStored(HIGHLIGHTS_KEY, highlightRes.cards);
     }
-    if (isWorkoutsResponse(workoutRes)) {
+    if (isWorkoutsPayload(workoutRes)) {
       setWorkouts(workoutRes.workouts);
-      writeStored(WORKOUTS_KEY, workoutRes.workouts);
+      setWorkoutCounts(workoutRes.counts ?? null);
+      writeStored(WORKOUTS_KEY, workoutRes);
     }
     if (isMetricsResponse(metricRes)) {
       setMetrics(metricRes.metrics);
       writeStored(METRICS_KEY, metricRes.metrics);
+    }
+    if (isGoalTrackerPayload(goalsRes)) {
+      setGoals(goalsRes);
+      writeStored(GOALS_KEY, goalsRes);
+    }
+    if (isYoyPayload(yoyRes)) {
+      setYoy(yoyRes);
+      writeStored(YOY_KEY, yoyRes);
+    }
+    if (isLiftsPayload(liftsRes)) {
+      setLifts(liftsRes);
+      writeStored(LIFTS_KEY, liftsRes);
     }
   }, []);
 
@@ -150,19 +208,28 @@ export default function HealthPage() {
     clearStorageKeys(RETIRED_KEYS);
     const cachedSummary = readStored(SUMMARY_KEY, isSummaryPayload);
     const cachedHighlights = readStored(HIGHLIGHTS_KEY, isHighlightList);
-    const cachedWorkouts = readStored(WORKOUTS_KEY, isWorkoutList);
+    const cachedWorkouts = readStored(WORKOUTS_KEY, isWorkoutsPayload);
     const cachedMetrics = readStored(METRICS_KEY, isMetricList);
+    const cachedGoals = readStored(GOALS_KEY, isGoalTrackerPayload);
+    const cachedYoy = readStored(YOY_KEY, isYoyPayload);
+    const cachedLifts = readStored(LIFTS_KEY, isLiftsPayload);
     if (cachedSummary) setSummary(cachedSummary);
     if (cachedHighlights) setHighlights(cachedHighlights);
-    if (cachedWorkouts) setWorkouts(cachedWorkouts);
+    if (cachedWorkouts) {
+      setWorkouts(cachedWorkouts.workouts);
+      setWorkoutCounts(cachedWorkouts.counts ?? null);
+    }
     if (cachedMetrics) setMetrics(cachedMetrics);
+    if (cachedGoals) setGoals(cachedGoals);
+    if (cachedYoy) setYoy(cachedYoy);
+    if (cachedLifts) setLifts(cachedLifts);
     if (cachedSummary || cachedWorkouts) setBooting(false);
     applyPayloads(false).finally(() => setBooting(false));
   }, [applyPayloads]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    clearStorageKeys([...RETIRED_KEYS, SUMMARY_KEY, HIGHLIGHTS_KEY, WORKOUTS_KEY, METRICS_KEY]);
+    clearStorageKeys([...RETIRED_KEYS, SUMMARY_KEY, HIGHLIGHTS_KEY, WORKOUTS_KEY, METRICS_KEY, GOALS_KEY, YOY_KEY, LIFTS_KEY]);
     clearSeriesCache();
     try {
       await applyPayloads(true);
@@ -172,7 +239,7 @@ export default function HealthPage() {
   };
 
   const latest = summary?.latest;
-  const hasData = Boolean(latest && Object.keys(latest).length > 0) || workouts.length > 0;
+  const hasData = Boolean(latest && Object.keys(latest).length > 0) || workouts.length > 0 || Boolean(lifts?.sessions.length);
   const today = summary?.date || easternToday();
   const snapshot = summary?.periods[period];
 
@@ -192,13 +259,19 @@ export default function HealthPage() {
     }))
     .filter((stage) => stage.value > 0);
 
+  const liftSession = modal?.kind === 'lift'
+    ? lifts?.sessions.find((item) => item.id === modal.id)
+    : null;
+
   const modalTitle = modal?.kind === 'all'
     ? 'All Data'
     : modal?.kind === 'metric'
       ? (metricByKey(modal.key)?.label || 'Metric')
       : modal?.kind === 'workout'
         ? (workouts.find((item) => item.id === modal.id)?.workout_type || 'Workout')
-        : '';
+        : modal?.kind === 'lift'
+          ? (liftSession?.name || 'Lift')
+          : '';
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-black text-white select-none">
@@ -211,7 +284,7 @@ export default function HealthPage() {
             <p className="t-caption mt-0.5 text-muted">{today ? formatEasternWeekday(today) : 'Apple Watch'}</p>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-3 p-1">
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-3 p-1">
           {TABS.map((item) => (
             <button
               key={item.id}
@@ -251,11 +324,22 @@ export default function HealthPage() {
               <WorkoutList
                 workouts={workouts}
                 today={today}
+                counts={workoutCounts}
                 onOpen={(id) => setModal({ kind: 'workout', id })}
               />
             )
+          ) : tab === 'lifts' ? (
+            lifts ? (
+              <LiftList payload={lifts} onOpen={(id) => setModal({ kind: 'lift', id })} />
+            ) : (
+              <Card>
+                <EmptyState icon={Dumbbell} sentence="Lift history is still loading." />
+              </Card>
+            )
           ) : (
             <div className="space-y-6">
+              {goals ? <GoalTracker goals={goals} /> : null}
+
               {snapshot ? (
                 <Card hero className="p-4">
                   <ActivityRings
@@ -306,6 +390,8 @@ export default function HealthPage() {
                   ))}
                 </section>
               ) : null}
+
+              {yoy ? <YearCompare payload={yoy} /> : null}
 
               {ordered.length > 0 ? (
                 <section className="space-y-3">
@@ -407,6 +493,7 @@ export default function HealthPage() {
           {modal.kind === 'workout' ? (
             <WorkoutDetail id={modal.id} fallback={workouts.find((item) => item.id === modal.id)} />
           ) : null}
+          {modal.kind === 'lift' && liftSession ? <LiftDetail session={liftSession} /> : null}
           {modal.kind === 'all' ? (
             metrics.length === 0 ? (
               <EmptyState icon={Activity} sentence="No metrics with data yet." />

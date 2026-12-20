@@ -9,7 +9,9 @@ import { addCalendarDays, formatEasternMonthDay, formatEasternTime, formatEaster
 import { freshFetch } from '@/lib/freshFetch';
 import type { WorkoutRecord } from '@/lib/healthMetrics';
 import { isWorkoutRecord } from '@/lib/healthRead';
+import type { CountedWorkout } from '@/lib/healthWorkouts';
 import { parseHealthNumber } from '@/lib/healthTrends';
+import { Card } from '@/components/ui/Card';
 
 export function workoutIcon(type: string): LucideIcon {
   const name = type.toLowerCase();
@@ -48,8 +50,8 @@ function statLine(workout: WorkoutRecord): string {
   return parts.join(' · ');
 }
 
-export function groupWorkouts(workouts: WorkoutRecord[], today: string) {
-  const groups = new Map<string, WorkoutRecord[]>();
+export function groupWorkouts(workouts: CountedWorkout[], today: string) {
+  const groups = new Map<string, CountedWorkout[]>();
   for (const workout of workouts) {
     const key = weekStart(workout.workout_date);
     const list = groups.get(key);
@@ -71,14 +73,35 @@ export function WorkoutList({
   workouts,
   today,
   onOpen,
+  counts,
 }: {
-  workouts: WorkoutRecord[];
+  workouts: CountedWorkout[];
   today: string;
   onOpen: (id: string) => void;
+  counts?: {
+    week_gym_days: number;
+    week_walks: number;
+    month_gym_days: number;
+    month_walks: number;
+  } | null;
 }) {
   const groups = groupWorkouts(workouts, today);
   return (
     <div className="space-y-5">
+      {counts ? (
+        <div className="grid grid-cols-2 gap-3">
+          <Card className="p-4">
+            <p className="t-label text-muted">Gym days</p>
+            <p className="t-num-card mt-2 text-white">{counts.week_gym_days}</p>
+            <p className="t-caption mt-1 text-secondary">This week · {counts.month_gym_days} this month</p>
+          </Card>
+          <Card className="p-4">
+            <p className="t-label text-muted">Outdoor walks</p>
+            <p className="t-num-card mt-2 text-white">{counts.week_walks}</p>
+            <p className="t-caption mt-1 text-secondary">This week · {counts.month_walks} this month</p>
+          </Card>
+        </div>
+      ) : null}
       {groups.map((group) => (
         <section key={group.start} className="space-y-2">
           <p className="t-label px-1 text-muted">{group.label}</p>
@@ -97,7 +120,10 @@ export function WorkoutList({
                 >
                   <Icon strokeWidth={ICON_STROKE} size={20} className="shrink-0 text-amber" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate t-body-sm text-white">{workout.workout_type}</span>
+                    <span className="block truncate t-body-sm text-white">
+                      {workout.workout_type}
+                      {workout.merged_count && workout.merged_count > 1 ? ` · ${workout.merged_count} segments` : ''}
+                    </span>
                     <span className="block t-caption text-secondary">
                       {formatEasternWeekday(workout.workout_date)}
                       {workout.started_at ? ` · ${formatEasternTime(workout.started_at)}` : ''}

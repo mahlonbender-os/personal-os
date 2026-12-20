@@ -17,6 +17,7 @@ import {
   type WorkoutRecord,
 } from '@/lib/healthMetrics';
 import { addCalendarDays, addCalendarMonths, easternToday, weekStart } from '@/lib/dates';
+import { deriveSleepInBedHours } from '@/lib/healthIngest';
 import { parseHealthNumber } from '@/lib/healthTrends';
 
 export type HealthDay = {
@@ -29,10 +30,32 @@ export function parseHealthDay(row: Record<string, unknown>): HealthDay {
   for (const metric of HEALTH_METRICS) {
     values[metric.key] = parseHealthNumber(row[metric.key]);
   }
+  values.sleep_in_bed_hours = deriveSleepInBedHours(
+    values.sleep_in_bed_hours,
+    values.sleep_total_hours,
+    values.sleep_awake_hours,
+  );
   return {
     log_date: String(row.log_date ?? '').slice(0, 10),
     values,
   };
+}
+
+export const ROLLING_METRIC_KEYS = new Set([
+  'weight_lbs',
+  'hrv',
+  'resting_heart_rate',
+  'sleep_total_hours',
+  'sleep_in_bed_hours',
+]);
+
+export function rollingAverage(points: SeriesPoint[], windowDays = 7): SeriesPoint[] {
+  return points.map((point) => {
+    const from = addCalendarDays(point.date, -(windowDays - 1));
+    const window = points.filter((item) => item.date >= from && item.date <= point.date);
+    const sum = window.reduce((total, item) => total + item.value, 0);
+    return { date: point.date, value: window.length ? sum / window.length : point.value };
+  });
 }
 
 function sumBetween(days: HealthDay[], key: string, from: string, to: string): number {
@@ -112,16 +135,21 @@ export function buildSeries(days: HealthDay[], key: string, range: SeriesRange, 
   const metric = metricByKey(key);
   if (!metric) return null;
   const from = rangeStart(range, today);
-  const points: SeriesPoint[] = [];
+  const lookback = ROLLING_METRIC_KEYS.has(metric.key) ? addCalendarDays(from, -6) : from;
+  const allPoints: SeriesPoint[] = [];
   const ordered = [...days].sort((a, b) => a.log_date.localeCompare(b.log_date));
   for (const row of ordered) {
-    if (row.log_date < from || row.log_date > today) continue;
+    if (row.log_date < lookback || row.log_date > today) continue;
     const stored = row.values[metric.key];
     if (stored == null) continue;
-    points.push({ date: row.log_date, value: shownValue(metric, stored) });
+    allPoints.push({ date: row.log_date, value: shownValue(metric, stored) });
   }
+  const points = allPoints.filter((point) => point.date >= from);
   const values = points.map((point) => point.value);
   const sum = values.reduce((total, value) => total + value, 0);
+  const rolling = ROLLING_METRIC_KEYS.has(metric.key)
+    ? rollingAverage(allPoints).filter((point) => point.date >= from)
+    : null;
   return {
     metric: metric.key,
     label: metric.label,
@@ -133,6 +161,7 @@ export function buildSeries(days: HealthDay[], key: string, range: SeriesRange, 
     from,
     to: today,
     points,
+    rolling,
     min: values.length ? Math.min(...values) : null,
     avg: values.length ? sum / values.length : null,
     max: values.length ? Math.max(...values) : null,
@@ -319,6 +348,7 @@ export function isSeriesPayload(value: unknown): value is SeriesPayload {
   if (!metricByKey(payload.metric)) return false;
   if (payload.range !== 'D' && payload.range !== 'W' && payload.range !== 'M' && payload.range !== '6M' && payload.range !== 'Y') return false;
   if (!Array.isArray(payload.points) || !payload.points.every(isPoint)) return false;
+  if (payload.rolling != null && (!Array.isArray(payload.rolling) || !payload.rolling.every(isPoint))) return false;
   return true;
 }
 

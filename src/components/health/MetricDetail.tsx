@@ -11,7 +11,7 @@ import { formatHealthValue, metricByKey, SERIES_RANGES, type SeriesPayload, type
 import { isSeriesPayload } from '@/lib/healthRead';
 import { parseHealthNumber } from '@/lib/healthTrends';
 
-const SERIES_PREFIX = 'health-series-v1:';
+const SERIES_PREFIX = 'health-series-v2:';
 
 function cacheKey(metric: string, range: SeriesRange): string {
   return `${SERIES_PREFIX}${metric}:${range}`;
@@ -103,7 +103,13 @@ export function MetricDetail({ metricKey }: { metricKey: string }) {
           color={metric.color}
           ariaLabel={metric.label}
           formatValue={(value) => formatHealthValue(value, metric)}
+          overlay={payload.rolling && payload.rolling.length > 1
+            ? { points: payload.rolling, color: 'var(--text-secondary)' }
+            : undefined}
         />
+      ) : null}
+      {payload?.rolling && payload.rolling.length > 1 ? (
+        <p className="t-micro text-muted">Dashed line is the 7-day rolling average.</p>
       ) : null}
       {!loading && payload && payload.points.length === 0 ? (
         <EmptyState icon={Activity} sentence="No readings in this range." />

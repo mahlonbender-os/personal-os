@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { POST } from '../src/app/api/ingest/health/route';
-import type { HealthIngestDb } from '../src/lib/healthIngest';
+import type { HealthIngestDb, OverlapWorkoutRow } from '../src/lib/healthIngest';
 import { setHealthIngestClientForTests } from '../src/lib/healthIngestDb';
 import { HEALTH_USER_ID } from '../src/lib/healthUser';
 
@@ -14,7 +14,7 @@ process.env.HEALTH_INGEST_SECRET = 'test-secret';
 
 type Call = { table: string; row: Record<string, unknown>; onConflict: string };
 
-function install(failDates = new Set<string>()): Call[] {
+function install(failDates = new Set<string>(), overlaps: OverlapWorkoutRow[] = []): Call[] {
   const calls: Call[] = [];
   const db: HealthIngestDb = {
     from(table: string) {
@@ -27,6 +27,15 @@ function install(failDates = new Set<string>()): Call[] {
           return { error: null };
         },
       };
+    },
+    async findOverlappingWorkouts({ workoutType, startedAt, windowMs }) {
+      const start = new Date(startedAt).getTime();
+      const data = overlaps.filter((row) => {
+        if (row.workout_type !== workoutType) return false;
+        const other = new Date(row.started_at).getTime();
+        return Number.isFinite(start) && Number.isFinite(other) && Math.abs(other - start) <= windowMs;
+      });
+      return { data, error: null };
     },
   };
   setHealthIngestClientForTests(() => db);
@@ -216,6 +225,45 @@ async function main() {
   assert.equal(walk.row.workout_uuid, 'Walking|2024-06-02 08:00:00 -0400');
   assert.equal(walk.row.user_id, HEALTH_USER_ID);
   pass('workouts-only payload upserts workouts and does not write a health log');
+
+  calls.length = 0;
+  const otherRes = await post({
+    data: {
+      workouts: [
+        { name: 'Other', start: '2024-06-03 08:00:00 -0400', end: '2024-06-03 08:10:00 -0400' },
+        { name: 'HKWorkoutActivityTypeOther', start: '2024-06-03 09:00:00 -0400' },
+        { id: 'keep-walk', name: 'Outdoor Walk', start: '2024-06-03 10:00:00 -0400', end: '2024-06-03 10:25:00 -0400' },
+      ],
+    },
+  });
+  const otherJson = await otherRes.json() as { workouts_processed: number };
+  assert.equal(otherJson.workouts_processed, 1);
+  assert.equal(calls.filter((call) => call.table === 'health_workouts').length, 1);
+  assert.equal(calls[0]?.row.workout_type, 'Outdoor Walk');
+  pass('Other workouts are skipped');
+
+  const overlapCalls = install(new Set(), [{
+    workout_uuid: 'export|Outdoor Walk|2024-06-03T14:00:00.000Z',
+    workout_type: 'Outdoor Walk',
+    started_at: '2024-06-03T14:00:00.000Z',
+  }]);
+  const overlapRes = await post({
+    data: {
+      workouts: [
+        {
+          id: 'healthkit-uuid-1',
+          name: 'Outdoor Walk',
+          start: '2024-06-03 10:01:00 -0400',
+          end: '2024-06-03 10:26:00 -0400',
+        },
+      ],
+    },
+  });
+  const overlapJson = await overlapRes.json() as { workouts_processed: number; workouts_skipped: string[] };
+  assert.equal(overlapJson.workouts_processed, 0);
+  assert.deepEqual(overlapJson.workouts_skipped, ['healthkit-uuid-1']);
+  assert.equal(overlapCalls.filter((call) => call.table === 'health_workouts').length, 0);
+  pass('live HealthKit UUID does not duplicate a workout within 2 minutes');
 
   calls.length = 0;
   const split = install(new Set(['2024-06-01']));

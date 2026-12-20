@@ -1,28 +1,19 @@
 import { NextResponse } from 'next/server';
-import { easternToday } from '@/lib/dates';
+import { addCalendarDays, easternToday } from '@/lib/dates';
+import { loadHealthWorkouts, WORKOUT_COLUMNS } from '@/lib/healthLoad';
 import { parseWorkout } from '@/lib/healthRead';
+import {
+  countInRange,
+  gymDayDates,
+  isOtherWorkoutType,
+  mergeOutdoorWalkSegments,
+  monthWindow,
+  outdoorWalks,
+  weekWindow,
+} from '@/lib/healthWorkouts';
 import { HEALTH_USER_ID, NO_STORE, healthDb, requireHealthUser } from '@/lib/healthServer';
 
 export const dynamic = 'force-dynamic';
-
-const COLUMNS = [
-  'id',
-  'workout_uuid',
-  'workout_date',
-  'started_at',
-  'ended_at',
-  'workout_type',
-  'duration_seconds',
-  'active_kcal',
-  'total_kcal',
-  'distance_mi',
-  'avg_heart_rate',
-  'min_heart_rate',
-  'max_heart_rate',
-  'elevation_up_ft',
-  'is_indoor',
-  'source_name',
-].join(', ');
 
 export async function GET(request: Request) {
   const denied = await requireHealthUser();
@@ -30,25 +21,41 @@ export async function GET(request: Request) {
 
   const id = new URL(request.url).searchParams.get('id');
   const today = easternToday();
-  const query = healthDb()
-    .from('health_workouts')
-    .select(COLUMNS)
-    .eq('user_id', HEALTH_USER_ID);
 
   if (id) {
-    const { data, error } = await query.eq('id', id).maybeSingle();
+    const { data, error } = await healthDb()
+      .from('health_workouts')
+      .select(WORKOUT_COLUMNS)
+      .eq('user_id', HEALTH_USER_ID)
+      .eq('id', id)
+      .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500, ...NO_STORE });
     if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404, ...NO_STORE });
-    return NextResponse.json({ workout: parseWorkout(data as unknown as Record<string, unknown>) }, NO_STORE);
+    const workout = parseWorkout(data as unknown as Record<string, unknown>);
+    if (isOtherWorkoutType(workout.workout_type)) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404, ...NO_STORE });
+    }
+    return NextResponse.json({ workout }, NO_STORE);
   }
 
-  const { data, error } = await query
-    .lte('workout_date', today)
-    .order('started_at', { ascending: false })
-    .limit(300);
+  const { workouts, error } = await loadHealthWorkouts(today);
+  if (error) return NextResponse.json({ error }, { status: 500, ...NO_STORE });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500, ...NO_STORE });
+  const display = mergeOutdoorWalkSegments(workouts);
+  const week = weekWindow(today);
+  const month = monthWindow(today);
+  const gymDates = gymDayDates(workouts);
+  const walks = outdoorWalks(workouts);
+  const listFrom = addCalendarDays(today, -120);
 
-  const workouts = ((data ?? []) as unknown as Record<string, unknown>[]).map(parseWorkout);
-  return NextResponse.json({ workouts }, NO_STORE);
+  return NextResponse.json({
+    workouts: display.filter((workout) => workout.workout_date >= listFrom),
+    counts: {
+      week_gym_days: countInRange(gymDates, week.from, week.to),
+      week_walks: walks.filter((walk) => walk.workout_date >= week.from && walk.workout_date <= week.to).length,
+      month_gym_days: countInRange(gymDates, month.from, month.to),
+      month_walks: walks.filter((walk) => walk.workout_date >= month.from && walk.workout_date <= month.to).length,
+      total: display.length,
+    },
+  }, NO_STORE);
 }
