@@ -15,6 +15,12 @@ const METRIC_ALIASES: Record<string, string> = {
   headphone_audio: 'headphone_audio_exposure',
 };
 
+export type OverlapWorkoutRow = {
+  workout_uuid: string;
+  workout_type: string;
+  started_at: string;
+};
+
 export type HealthIngestDb = {
   from: (table: string) => {
     upsert: (
@@ -22,6 +28,12 @@ export type HealthIngestDb = {
       options: { onConflict: string },
     ) => Promise<{ error: { message: string } | null }>;
   };
+  findOverlappingWorkouts: (args: {
+    userId: string;
+    workoutType: string;
+    startedAt: string;
+    windowMs: number;
+  }) => Promise<{ data: OverlapWorkoutRow[]; error: { message: string } | null }>;
 };
 
 export type IngestPlan = {
@@ -111,14 +123,38 @@ function toKcal(qty: number, units: string): number {
   return qty;
 }
 
-export function toKilometers(qty: number, units: string): number {
-  const u = units.toLowerCase();
+const MILE_STEP_MAX = 0.00068;
+
+export function toKilometers(qty: number, units: string, steps?: number | null): number {
+  const u = units.toLowerCase().trim();
   if (u.includes('kilometer') || u.includes('km')) return qty;
-  if (u.includes('mile') || /\bmi\b/.test(u)) return qty * KM_PER_MILE;
+  if (u.includes('mile') || u === 'mi' || /\bmi\b/.test(u)) return qty * KM_PER_MILE;
   if (u.includes('meter') || u === 'm' || /\bm\b/.test(u)) return qty / 1000;
   if (u.includes('yard') || /\byd\b/.test(u)) return qty * 0.0009144;
   if (u.includes('foot') || u.includes('feet') || /\bft\b/.test(u)) return qty * 0.0003048;
+  // Missing or unrecognized units: infer from distance per step when steps exist.
+  // Typical mile/step is ~0.0005–0.0006; typical km/step is ~0.0008–0.001.
+  if (steps != null && Number.isFinite(steps) && steps > 0) {
+    return qty / steps < MILE_STEP_MAX ? qty * KM_PER_MILE : qty;
+  }
+  // Live HAE has been storing true kilometers; do not inflate when steps are absent.
   return qty;
+}
+
+/** Apple Watch often omits InBed. Time in bed is asleep plus awake. */
+export function deriveSleepInBedHours(
+  inBedHours: number | null,
+  sleepTotalHours: number | null,
+  sleepAwakeHours: number | null,
+): number | null {
+  if (inBedHours != null && Number.isFinite(inBedHours) && inBedHours > 0) return inBedHours;
+  if (sleepTotalHours == null || !Number.isFinite(sleepTotalHours)) return inBedHours;
+  return Number((sleepTotalHours + (sleepAwakeHours ?? 0)).toFixed(2));
+}
+
+export function isOtherWorkoutType(workoutType: string): boolean {
+  const name = workoutType.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  return name === 'other' || name === 'hkworkoutactivitytypeother' || name.endsWith('activitytypeother');
 }
 
 export function toMiles(qty: number, units: string): number {
@@ -449,7 +485,7 @@ function planLogs(metrics: unknown[]): { names: string[]; logs: Record<string, u
       active_calories: int(activeCals),
       total_calories: int(totalCals),
       bmr: num(basalCals),
-      distance_km: distanceQty == null ? null : toKilometers(distanceQty, distanceUnits),
+      distance_km: distanceQty == null ? null : toKilometers(distanceQty, distanceUnits, qtySum(bucket('step_count'))),
       flights_climbed: int(qtySum(bucket('flights_climbed'))),
       activity_minutes: int(qtySum(bucket('apple_exercise_time'))),
       stand_hours: int(qtySum(bucket('apple_stand_hour'))),
@@ -479,7 +515,13 @@ function planLogs(metrics: unknown[]): { names: string[]; logs: Record<string, u
       sleep_deep_hours: hasSleep ? (sleep.deep || null) : null,
       sleep_rem_hours: hasSleep ? (sleep.rem || null) : null,
       sleep_awake_hours: hasSleep ? (sleep.awake || null) : null,
-      sleep_in_bed_hours: hasSleep ? (sleep.inBed || null) : null,
+      sleep_in_bed_hours: hasSleep
+        ? deriveSleepInBedHours(
+          sleep.inBed || null,
+          (sleep.deep + sleep.rem + sleep.core) || null,
+          sleep.awake || null,
+        )
+        : null,
       sleep_duration_minutes: hasSleep ? (Math.round((sleep.deep + sleep.rem + sleep.core) * 60) || null) : null,
 
       heart_rate_avg: hrAvg,
@@ -521,6 +563,7 @@ function planWorkouts(workouts: unknown[]): { types: string[]; rows: Record<stri
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const workout = item as Record<string, unknown>;
     const workoutType = String(workout.name || workout.activityType || workout.workoutActivityType || 'Workout').trim() || 'Workout';
+    if (isOtherWorkoutType(workoutType)) continue;
     const startRaw = workout.start ?? workout.startDate ?? workout.start_time;
     const explicit = String(workout.id || workout.uuid || workout.workoutUUID || '').trim();
     const workoutUuid = explicit || (startRaw != null && String(startRaw).trim() ? `${workoutType}|${String(startRaw)}` : '');
@@ -590,7 +633,11 @@ function planFlat(body: Record<string, unknown>): IngestPlan {
     sleep_deep_hours: num(body.sleep_deep_hours, body.sleepDeep),
     sleep_rem_hours: num(body.sleep_rem_hours, body.sleepRem),
     sleep_awake_hours: num(body.sleep_awake_hours, body.sleepAwake),
-    sleep_in_bed_hours: num(body.sleep_in_bed_hours, body.sleepInBed),
+    sleep_in_bed_hours: deriveSleepInBedHours(
+      num(body.sleep_in_bed_hours, body.sleepInBed),
+      num(body.sleep_total_hours, body.sleepTotal),
+      num(body.sleep_awake_hours, body.sleepAwake),
+    ),
 
     resting_heart_rate: int(body.resting_heart_rate, body.restingHeartRate),
     heart_rate_avg: num(body.heart_rate_avg, body.heartRateAvg, body.heart_rate),

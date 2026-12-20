@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
-import { planHealthIngest } from '@/lib/healthIngest';
+import { isOtherWorkoutType, planHealthIngest } from '@/lib/healthIngest';
 import { healthIngestDb } from '@/lib/healthIngestDb';
+import { HEALTH_USER_ID } from '@/lib/healthUser';
 
 export const dynamic = 'force-dynamic';
+
+const OVERLAP_WINDOW_MS = 2 * 60 * 1000;
 
 export async function POST(request: Request) {
   const authHeader = request.headers.get('authorization');
@@ -63,8 +66,31 @@ export async function POST(request: Request) {
 
   const workoutUpserted: string[] = [];
   const workoutErrors: string[] = [];
+  const workoutSkipped: string[] = [];
   for (const record of plan.workouts) {
     const key = String(record.workout_uuid || '');
+    const workoutType = String(record.workout_type || '');
+    if (isOtherWorkoutType(workoutType)) {
+      workoutSkipped.push(key);
+      continue;
+    }
+    const startedAt = String(record.started_at || '');
+    const overlap = await supabase.findOverlappingWorkouts({
+      userId: HEALTH_USER_ID,
+      workoutType,
+      startedAt,
+      windowMs: OVERLAP_WINDOW_MS,
+    });
+    if (overlap.error) {
+      console.error(`[health ingest] workout overlap lookup for ${key}:`, overlap.error.message);
+      workoutErrors.push(key);
+      continue;
+    }
+    const duplicate = overlap.data.some((row) => row.workout_uuid && row.workout_uuid !== key);
+    if (duplicate) {
+      workoutSkipped.push(key);
+      continue;
+    }
     const { error } = await supabase
       .from('health_workouts')
       .upsert(record, { onConflict: 'user_id,workout_uuid' });
@@ -84,5 +110,6 @@ export async function POST(request: Request) {
     workouts_processed: workoutUpserted.length,
     workouts: workoutUpserted,
     workout_errors: workoutErrors,
+    workouts_skipped: workoutSkipped,
   });
 }

@@ -167,6 +167,7 @@ export type SeriesPayload = {
   from: string;
   to: string;
   points: SeriesPoint[];
+  rolling?: SeriesPoint[] | null;
   min: number | null;
   avg: number | null;
   max: number | null;

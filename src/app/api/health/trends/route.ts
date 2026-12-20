@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
-import { createClient } from '@supabase/supabase-js';
 import { easternToday } from '@/lib/dates';
+import { fetchAllPages } from '@/lib/healthQuery';
+import { HEALTH_USER_ID, NO_STORE, healthDb, requireHealthUser } from '@/lib/healthServer';
 import {
   buildHealthTrends,
   toHealthTrendRow,
@@ -12,8 +11,6 @@ import {
 } from '@/lib/healthTrends';
 
 export const dynamic = 'force-dynamic';
-
-const USER_ID = 'b0572935-26c9-44b5-8645-229bf5b78743';
 
 const COLUMNS = [
   'log_date',
@@ -34,37 +31,31 @@ const COLUMNS = [
 ].join(', ');
 
 export async function GET(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const denied = await requireHealthUser();
+  if (denied) return denied;
 
   const requested = new URL(req.url).searchParams.get('range');
   const range = requested == null || requested === '' ? '30D' : parseHealthRange(requested);
   if (!range) {
-    return NextResponse.json({ error: 'Range must be 30D, 90D, or 1Y' }, { status: 400 });
+    return NextResponse.json({ error: 'Range must be 30D, 90D, or 1Y' }, { status: 400, ...NO_STORE });
   }
-
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
 
   const today = easternToday();
   const since = trendQueryStart(range, today);
 
-  const { data, error } = await supabase
-    .from('health_logs')
-    .select(COLUMNS)
-    .eq('user_id', USER_ID)
-    .gte('log_date', since)
-    .lte('log_date', today)
-    .order('log_date', { ascending: true })
-    .limit(2000);
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-
-  // Weight, body composition, and nutrition columns are empty, so they are not selected.
-  const rows = ((data || []) as unknown as HealthLogInput[]).map(toHealthTrendRow);
-  return NextResponse.json(buildHealthTrends(rows, range, today), {
-    headers: { 'Cache-Control': 'no-store, max-age=0' },
+  const { rows, error } = await fetchAllPages<HealthLogInput>(async (from, to) => {
+    const result = await healthDb()
+      .from('health_logs')
+      .select(COLUMNS)
+      .eq('user_id', HEALTH_USER_ID)
+      .gte('log_date', since)
+      .lte('log_date', today)
+      .order('log_date', { ascending: true })
+      .range(from, to);
+    return { data: (result.data ?? []) as unknown as HealthLogInput[], error: result.error };
   });
+
+  if (error) return NextResponse.json({ error }, { status: 500, ...NO_STORE });
+
+  return NextResponse.json(buildHealthTrends(rows.map(toHealthTrendRow), range, today), NO_STORE);
 }
