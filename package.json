@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "npx --yes tsx --tsconfig tsconfig.json scripts/health-ingest-check.ts && npx --yes tsx --tsconfig tsconfig.json scripts/health-build6-check.ts"
+    "test": "npx --yes tsx --tsconfig tsconfig.json scripts/health-ingest-check.ts && npx --yes tsx --tsconfig tsconfig.json scripts/health-build6-check.ts && npx --yes tsx --tsconfig tsconfig.json scripts/health-nutrition-check.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
