@@ -1,12 +1,16 @@
 'use client';
 
+import { useMemo, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { Utensils } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
-import { Sparkline } from '@/components/ui/Chart';
+import { Chart } from '@/components/ui/Chart';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { formatEasternMonthDay, formatEasternWeekday } from '@/lib/dates';
 import {
+  NUTRITION_TREND_WINDOWS,
+  buildNutritionTrend,
+  complianceLabel,
   formatMacro,
   formatWhole,
   remainingCaloriesLabel,
@@ -14,6 +18,7 @@ import {
   type DayTotals,
   type MealEntry,
   type NutritionPayload,
+  type NutritionTrendWindow,
 } from '@/lib/mealLogSheet';
 
 function Progress({ value, max, over }: { value: number; max: number; over: boolean }) {
@@ -81,7 +86,12 @@ export function NutritionTab({
   const calorieOver = today.caloriesLeft < 0;
   const proteinOver = today.proteinLeft < 0;
   const loggedDays = payload.days.filter((day) => day.mealsLogged > 0 || day.calories > 0);
-  const showSpark = payload.calorieSparkline.length >= 2;
+  const [trendWindow, setTrendWindow] = useState<NutritionTrendWindow>(7);
+  const trend = useMemo(
+    () => buildNutritionTrend(payload.days, payload.today, payload.targets, trendWindow),
+    [payload.days, payload.today, payload.targets, trendWindow],
+  );
+  const showRollingOverlay = trend.loggedDays.length >= 2;
 
   return (
     <div className="space-y-6">
@@ -138,49 +148,138 @@ export function NutritionTab({
       </section>
 
       <section className="space-y-2">
-        <p className="t-label px-1 text-muted">Averages</p>
+        <p className="t-label px-1 text-muted">Nutrition Trends</p>
         <Card className="p-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface-3 p-1">
+            {NUTRITION_TREND_WINDOWS.map((days) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() => setTrendWindow(days)}
+                className={`press rounded-lg py-1.5 t-caption font-semibold ${
+                  trendWindow === days ? 'bg-amber text-black' : 'text-muted'
+                }`}
+              >
+                {days}D
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
             <div>
               <p className="t-micro font-semibold uppercase tracking-wide text-muted">7-day calories</p>
               <p className="mt-1 font-mono text-sm text-white">
-                {payload.averages.days7.days === 0 ? '—' : `${formatWhole(payload.averages.days7.calories)} kcal`}
+                {trend.rolling7.days === 0 ? '—' : `${formatWhole(trend.rolling7.calories)} kcal`}
               </p>
               <p className="t-micro mt-0.5 text-muted">
                 Target {formatWhole(payload.targets.calories)}
-                {payload.averages.days7.days > 0 ? ` · ${payload.averages.days7.days} ${payload.averages.days7.days === 1 ? 'day' : 'days'}` : ''}
+                {trend.rolling7.days > 0 ? ` · ${trend.rolling7.days} ${trend.rolling7.days === 1 ? 'day' : 'days'}` : ''}
               </p>
             </div>
             <div>
               <p className="t-micro font-semibold uppercase tracking-wide text-muted">7-day protein</p>
               <p className="mt-1 font-mono text-sm text-white">
-                {payload.averages.days7.days === 0 ? '—' : `${formatMacro(payload.averages.days7.protein)} g`}
+                {trend.rolling7.days === 0 ? '—' : `${formatMacro(trend.rolling7.protein)} g`}
               </p>
               <p className="t-micro mt-0.5 text-muted">
                 Target {formatMacro(payload.targets.protein)} g
               </p>
             </div>
+            {trendWindow !== 7 ? (
+              <>
+                <div>
+                  <p className="t-micro font-semibold uppercase tracking-wide text-muted">{trendWindow}-day calories</p>
+                  <p className="mt-1 font-mono text-sm text-white">
+                    {trend.windowAverage.days === 0 ? '—' : `${formatWhole(trend.windowAverage.calories)} kcal`}
+                  </p>
+                  <p className="t-micro mt-0.5 text-muted">
+                    {trend.windowAverage.days > 0
+                      ? `${trend.windowAverage.days} logged ${trend.windowAverage.days === 1 ? 'day' : 'days'}`
+                      : 'No logged days'}
+                  </p>
+                </div>
+                <div>
+                  <p className="t-micro font-semibold uppercase tracking-wide text-muted">{trendWindow}-day protein</p>
+                  <p className="mt-1 font-mono text-sm text-white">
+                    {trend.windowAverage.days === 0 ? '—' : `${formatMacro(trend.windowAverage.protein)} g`}
+                  </p>
+                  <p className="t-micro mt-0.5 text-muted">
+                    Target {formatMacro(payload.targets.protein)} g
+                  </p>
+                </div>
+              </>
+            ) : null}
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
             <div>
-              <p className="t-micro font-semibold uppercase tracking-wide text-muted">All-day calories</p>
+              <p className="t-micro font-semibold uppercase tracking-wide text-muted">Calorie target</p>
               <p className="mt-1 font-mono text-sm text-white">
-                {payload.averages.all.days === 0 ? '—' : `${formatWhole(payload.averages.all.calories)} kcal`}
+                {complianceLabel(trend.compliance.calorieHits, trend.compliance.days)}
               </p>
-              <p className="t-micro mt-0.5 text-muted">
-                {payload.averages.all.days > 0 ? `${payload.averages.all.days} logged ${payload.averages.all.days === 1 ? 'day' : 'days'}` : 'No logged days'}
-              </p>
+              <p className="t-micro mt-0.5 text-muted">Days at or under {formatWhole(payload.targets.calories)} kcal</p>
             </div>
             <div>
-              <p className="t-micro font-semibold uppercase tracking-wide text-muted">All-day protein</p>
+              <p className="t-micro font-semibold uppercase tracking-wide text-muted">Protein target</p>
               <p className="mt-1 font-mono text-sm text-white">
-                {payload.averages.all.days === 0 ? '—' : `${formatMacro(payload.averages.all.protein)} g`}
+                {complianceLabel(trend.compliance.proteinHits, trend.compliance.days)}
               </p>
+              <p className="t-micro mt-0.5 text-muted">Days at or over {formatMacro(payload.targets.protein)} g</p>
             </div>
           </div>
-          {showSpark ? (
-            <div className="mt-3 space-y-2">
-              <Sparkline points={payload.calorieSparkline} color="var(--amber)" />
-              <Sparkline points={payload.proteinSparkline} color="var(--chart-2)" />
+
+          <div className="mt-5">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="t-caption text-white">Calories</p>
+              <p className="t-micro text-muted">Target {formatWhole(payload.targets.calories)} kcal</p>
             </div>
+            {trend.caloriePoints.length === 0 ? (
+              <p className="t-micro py-6 text-center text-muted">No calorie days in this window</p>
+            ) : (
+              <Chart
+                points={trend.caloriePoints}
+                color="var(--amber)"
+                formatValue={(value) => `${formatWhole(value)} kcal`}
+                overlay={showRollingOverlay ? { points: trend.calorieRolling, color: 'var(--text-secondary)' } : undefined}
+                overlaySolid
+                referenceLine={{
+                  value: payload.targets.calories,
+                  color: 'rgba(255,255,255,0.55)',
+                }}
+                height={168}
+                ariaLabel="Calorie trend"
+              />
+            )}
+          </div>
+
+          <div className="mt-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="t-caption text-white">Protein</p>
+              <p className="t-micro text-muted">Target {formatMacro(payload.targets.protein)} g</p>
+            </div>
+            {trend.proteinPoints.length === 0 ? (
+              <p className="t-micro py-6 text-center text-muted">No protein days in this window</p>
+            ) : (
+              <Chart
+                points={trend.proteinPoints}
+                color="var(--chart-2)"
+                formatValue={(value) => `${formatMacro(value)} g`}
+                overlay={showRollingOverlay ? { points: trend.proteinRolling, color: 'var(--text-secondary)' } : undefined}
+                overlaySolid
+                referenceLine={{
+                  value: payload.targets.protein,
+                  color: 'rgba(255,255,255,0.55)',
+                }}
+                height={168}
+                ariaLabel="Protein trend"
+              />
+            )}
+          </div>
+
+          {trend.caption ? (
+            <p className="t-caption mt-3 text-secondary">{trend.caption}</p>
+          ) : showRollingOverlay ? (
+            <p className="t-micro mt-3 text-muted">Solid line is the trailing 7-day average of logged days.</p>
           ) : null}
         </Card>
       </section>
