@@ -40,11 +40,13 @@ function layout(
   padX: number,
   padY: number,
   scale?: { minV: number; maxV: number },
+  extraValues: number[] = [],
 ) {
-  const values = points.map((p) => p.value);
+  const values = points.map((p) => p.value).concat(extraValues.filter((value) => Number.isFinite(value)));
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const pad = (max - min) * 0.12 || Math.abs(max) * 0.08 || 1;
+  const padRatio = extraValues.length ? 0.18 : 0.12;
+  const pad = (max - min) * padRatio || Math.abs(max) * 0.08 || 1;
   const minV = scale?.minV ?? min - pad;
   const maxV = scale?.maxV ?? max + pad;
   const span = maxV - minV || 1;
@@ -56,6 +58,11 @@ function layout(
     return { x, y };
   });
   return { coords, min, max, minV, maxV };
+}
+
+function valueY(value: number, height: number, padY: number, minV: number, maxV: number): number {
+  const span = maxV - minV || 1;
+  return height - padY - ((value - minV) / span) * (height - padY * 2);
 }
 
 function filterRange(points: ChartPoint[], months: number | null): ChartPoint[] {
@@ -76,6 +83,8 @@ export function Chart({
   range,
   onRange,
   overlay,
+  overlaySolid = false,
+  referenceLine,
   height = 148,
   ariaLabel = 'Chart',
 }: {
@@ -86,6 +95,8 @@ export function Chart({
   range?: string;
   onRange?: (id: string) => void;
   overlay?: { points: ChartPoint[]; color: string };
+  overlaySolid?: boolean;
+  referenceLine?: { value: number; label?: string; color?: string };
   height?: number;
   ariaLabel?: string;
 }) {
@@ -94,7 +105,7 @@ export function Chart({
   const [active, setActive] = useState<number | null>(null);
   const width = 360;
   const padX = 8;
-  const padY = 16;
+  const padY = referenceLine ? 18 : 16;
   const shown = useMemo(() => {
     const months = ranges?.find((item) => item.id === range)?.months ?? null;
     return filterRange(points, ranges ? months : null);
@@ -104,7 +115,17 @@ export function Chart({
     return <p className="t-micro py-6 text-center text-muted">Not enough history to chart</p>;
   }
 
-  const placed = layout(shown, width, height, padX, padY);
+  const extraValues: number[] = [];
+  if (referenceLine && Number.isFinite(referenceLine.value)) {
+    extraValues.push(referenceLine.value);
+    if (overlay) {
+      for (const point of overlay.points) {
+        if (Number.isFinite(point.value)) extraValues.push(point.value);
+      }
+    }
+  }
+
+  const placed = layout(shown, width, height, padX, padY, undefined, extraValues);
   const coords = placed.coords;
   const line = smoothPath(coords);
   const area = `${line} L ${coords[coords.length - 1].x} ${height} L ${coords[0].x} ${height} Z`;
@@ -121,6 +142,13 @@ export function Chart({
       { minV: placed.minV, maxV: placed.maxV },
     ).coords
     : [];
+  const showDots = shown.length <= 2 || Boolean(referenceLine);
+  const referenceY = referenceLine && Number.isFinite(referenceLine.value)
+    ? valueY(referenceLine.value, height, padY, placed.minV, placed.maxV)
+    : null;
+  const referenceColor = referenceLine?.color || 'var(--text-muted)';
+  const referenceLabel = referenceLine?.label;
+  const labelAbove = referenceY != null && referenceY > 28;
 
   function pick(clientX: number) {
     const svg = svgRef.current;
@@ -192,11 +220,53 @@ export function Chart({
               <stop offset="100%" stopColor={color} stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path d={area} fill={`url(#${gradientId})`} />
-          <path d={line} fill="none" stroke={color} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
-          {overlayCoords.length > 1 ? (
-            <path d={smoothPath(overlayCoords)} fill="none" stroke={overlay?.color} strokeWidth="1.5" strokeDasharray="4 3" />
+          {referenceY != null ? (
+            <>
+              <line
+                x1={padX}
+                y1={referenceY}
+                x2={width - padX}
+                y2={referenceY}
+                stroke={referenceColor}
+                strokeWidth="1.25"
+                strokeDasharray="5 4"
+              />
+              {referenceLabel ? (
+                <text
+                  x={width - padX}
+                  y={labelAbove ? referenceY - 6 : referenceY + 14}
+                  textAnchor="end"
+                  fill={referenceColor}
+                  fontSize="11"
+                  fontFamily="var(--font-plex), monospace"
+                >
+                  {referenceLabel}
+                </text>
+              ) : null}
+            </>
           ) : null}
+          {shown.length > 1 ? <path d={area} fill={`url(#${gradientId})`} /> : null}
+          {shown.length > 1 ? (
+            <path d={line} fill="none" stroke={color} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" />
+          ) : null}
+          {overlayCoords.length > 1 ? (
+            <path
+              d={smoothPath(overlayCoords)}
+              fill="none"
+              stroke={overlay?.color}
+              strokeWidth="1.5"
+              strokeDasharray={overlaySolid ? undefined : '4 3'}
+            />
+          ) : null}
+          {showDots ? coords.map((point, index) => (
+            <circle
+              key={`${shown[index].date}-${index}`}
+              cx={point.x}
+              cy={point.y}
+              r={shown.length === 1 ? 5 : 3.25}
+              fill={color}
+            />
+          )) : null}
           {active != null ? (
             <circle cx={coords[active].x} cy={coords[active].y} r="4" fill="var(--surface-2)" stroke={color} strokeWidth="2" />
           ) : null}

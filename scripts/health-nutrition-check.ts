@@ -7,14 +7,21 @@ import assert from 'node:assert/strict';
 import { easternToday } from '../src/lib/dates';
 import {
   buildNutritionPayload,
+  buildNutritionTrend,
+  complianceLabel,
   isNutritionPayload,
+  lastNDayKeys,
   lastSevenDayKeys,
+  loggedDaysInWindow,
   normalizeSheetDate,
   mealTimeSortKey,
   parseMeals,
   parseTargets,
   remainingCaloriesLabel,
   remainingProteinLabel,
+  targetCompliance,
+  trailingSevenDayAverage,
+  type DayTotals,
   type MealLogTables,
 } from '../src/lib/mealLogSheet';
 
@@ -138,5 +145,125 @@ assert.deepEqual(lastSevenDayKeys('2026-12-21'), [
   '2026-12-21',
 ]);
 pass('Eastern date handling keeps the New York calendar day');
+
+function sampleDay(date: string, calories: number, protein: number): DayTotals {
+  return {
+    date,
+    calories,
+    protein,
+    carbs: 0,
+    fat: 0,
+    fiber: 0,
+    sodium: 0,
+    mealsLogged: 1,
+    calorieTarget: 2600,
+    proteinTarget: 180,
+    caloriesLeft: 2600 - calories,
+    proteinLeft: 180 - protein,
+    meals: [],
+  };
+}
+
+assert.deepEqual(lastNDayKeys('2026-12-21', 7), lastSevenDayKeys('2026-12-21'));
+assert.deepEqual(lastNDayKeys('2026-12-21', 14), [
+  '2026-12-08',
+  '2026-12-09',
+  '2026-12-10',
+  '2026-12-11',
+  '2026-12-12',
+  '2026-12-13',
+  '2026-12-14',
+  '2026-12-15',
+  '2026-12-16',
+  '2026-12-17',
+  '2026-12-18',
+  '2026-12-19',
+  '2026-12-20',
+  '2026-12-21',
+]);
+assert.equal(lastNDayKeys('2026-12-21', 30)[0], '2026-11-22');
+assert.equal(lastNDayKeys('2026-12-21', 30).at(-1), '2026-12-21');
+assert.equal(lastNDayKeys('2026-12-21', 30).length, 30);
+
+const multiDays: DayTotals[] = [
+  sampleDay('2026-11-20', 2100, 160),
+  sampleDay('2026-12-08', 2500, 170),
+  sampleDay('2026-12-15', 2400, 175),
+  sampleDay('2026-12-16', 2700, 190),
+  sampleDay('2026-12-18', 2550, 180),
+  sampleDay('2026-12-21', 940, 69),
+];
+assert.deepEqual(loggedDaysInWindow(multiDays, '2026-12-21', 7).map((day) => day.date), [
+  '2026-12-15',
+  '2026-12-16',
+  '2026-12-18',
+  '2026-12-21',
+]);
+assert.deepEqual(loggedDaysInWindow(multiDays, '2026-12-21', 14).map((day) => day.date), [
+  '2026-12-08',
+  '2026-12-15',
+  '2026-12-16',
+  '2026-12-18',
+  '2026-12-21',
+]);
+assert.deepEqual(loggedDaysInWindow(multiDays, '2026-12-21', 30).map((day) => day.date), [
+  '2026-12-08',
+  '2026-12-15',
+  '2026-12-16',
+  '2026-12-18',
+  '2026-12-21',
+]);
+assert.equal(loggedDaysInWindow(multiDays, '2026-12-21', 30).some((day) => day.date === '2026-11-20'), false);
+pass('7D/14D/30D windows keep logged days anchored to the Eastern today');
+
+const trail21 = trailingSevenDayAverage(multiDays, '2026-12-21');
+assert.equal(trail21.days, 4);
+assert.equal(trail21.calories, (2400 + 2700 + 2550 + 940) / 4);
+assert.equal(trail21.protein, (175 + 190 + 180 + 69) / 4);
+const trail16 = trailingSevenDayAverage(multiDays, '2026-12-16');
+assert.equal(trail16.days, 2);
+assert.equal(trail16.calories, (2400 + 2700) / 2);
+const trail15 = trailingSevenDayAverage(multiDays, '2026-12-15');
+assert.equal(trail15.days, 1);
+assert.equal(trail15.calories, 2400);
+const trend14 = buildNutritionTrend(multiDays, '2026-12-21', { calories: 2600, protein: 180 }, 14);
+assert.equal(trend14.calorieRolling.length, 5);
+assert.equal(trend14.calorieRolling[0].value, 2500);
+assert.equal(trend14.calorieRolling[1].value, 2400);
+assert.equal(trend14.calorieRolling[2].value, (2400 + 2700) / 2);
+assert.equal(trend14.proteinRolling[4].value, (175 + 190 + 180 + 69) / 4);
+assert.equal(trend14.windowAverage.days, 5);
+assert.equal(trend14.rolling7.days, 4);
+pass('trailing 7-day rolling averages use logged days in the prior calendar week');
+
+const liveTrend = buildNutritionTrend(live.days, '2026-12-21', live.targets, 7);
+assert.equal(liveTrend.loggedDays.length, 1);
+assert.equal(liveTrend.caloriePoints[0].value, 940);
+assert.equal(liveTrend.proteinPoints[0].value, 69);
+assert.equal(liveTrend.rolling7.calories, 940);
+assert.equal(liveTrend.rolling7.protein, 69);
+assert.equal(liveTrend.caption, '1 day logged — rolling trend builds as more days are added');
+assert.equal(complianceLabel(liveTrend.compliance.calorieHits, liveTrend.compliance.days), '1/1 days (100%)');
+assert.equal(complianceLabel(liveTrend.compliance.proteinHits, liveTrend.compliance.days), '0/1 days (0%)');
+const twoDayTrend = buildNutritionTrend(
+  [sampleDay('2026-12-20', 2500, 170), sampleDay('2026-12-21', 940, 69)],
+  '2026-12-21',
+  { calories: 2600, protein: 180 },
+  7,
+);
+assert.equal(twoDayTrend.caption, '2 days logged — rolling trend builds as more days are added');
+assert.equal(twoDayTrend.calorieRolling.length, 2);
+pass('1-day and 2-day windows still produce a usable trend model');
+
+const hits = targetCompliance(multiDays.filter((day) => day.date >= '2026-12-15'), { calories: 2600, protein: 180 });
+assert.equal(hits.days, 4);
+assert.equal(hits.calorieHits, 3);
+assert.equal(hits.proteinHits, 2);
+assert.equal(complianceLabel(3, 4), '3/4 days (75%)');
+assert.equal(targetCompliance([sampleDay('2026-12-21', 2600, 180)], { calories: 2600, protein: 180 }).calorieHits, 1);
+assert.equal(targetCompliance([sampleDay('2026-12-21', 2600, 180)], { calories: 2600, protein: 180 }).proteinHits, 1);
+assert.equal(targetCompliance([sampleDay('2026-12-21', 2601, 179)], { calories: 2600, protein: 180 }).calorieHits, 0);
+assert.equal(targetCompliance([sampleDay('2026-12-21', 2601, 179)], { calories: 2600, protein: 180 }).proteinHits, 0);
+pass('calorie hits are days at or under target and protein hits are days at or over target');
 
 results.forEach((line) => console.log(line));

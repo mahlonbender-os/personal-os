@@ -2,7 +2,7 @@
 // The app never writes to this spreadsheet. Columns are matched by header name
 // so extra columns on the right stay safe.
 
-import { easternToday } from '@/lib/dates';
+import { addCalendarDays, easternToday } from '@/lib/dates';
 
 /** Documented default. Override with MEAL_LOG_SHEET_ID. The id is not a secret. */
 export const DEFAULT_MEAL_LOG_SHEET_ID = '1n9MNyEOCNyQyuQXDORbVm0LYAosyABcaqhd4Ahk6CGU';
@@ -61,6 +61,28 @@ export type AverageBlock = {
 export type SparkPoint = {
   date: string;
   value: number;
+};
+
+export const NUTRITION_TREND_WINDOWS = [7, 14, 30] as const;
+export type NutritionTrendWindow = (typeof NUTRITION_TREND_WINDOWS)[number];
+
+export type TargetCompliance = {
+  days: number;
+  calorieHits: number;
+  proteinHits: number;
+};
+
+export type NutritionTrendModel = {
+  windowDays: NutritionTrendWindow;
+  loggedDays: DayTotals[];
+  caloriePoints: SparkPoint[];
+  proteinPoints: SparkPoint[];
+  calorieRolling: SparkPoint[];
+  proteinRolling: SparkPoint[];
+  rolling7: AverageBlock;
+  windowAverage: AverageBlock;
+  compliance: TargetCompliance;
+  caption: string | null;
 };
 
 export type NutritionPayload = {
@@ -322,13 +344,96 @@ function loggedDays(days: DayTotals[]): DayTotals[] {
 
 /** Last 7 Eastern calendar days ending on `today`, inclusive. */
 export function lastSevenDayKeys(today: string): string[] {
-  const [year, month, day] = today.slice(0, 10).split('-').map(Number);
+  return lastNDayKeys(today, 7);
+}
+
+/** Last N Eastern calendar days ending on `today`, inclusive. */
+export function lastNDayKeys(today: string, days: number): string[] {
+  const count = Math.max(0, Math.floor(days));
   const keys: string[] = [];
-  for (let offset = 6; offset >= 0; offset -= 1) {
-    const stamp = new Date(Date.UTC(year, month - 1, day - offset));
-    keys.push(stamp.toISOString().slice(0, 10));
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    keys.push(addCalendarDays(today.slice(0, 10), -offset));
   }
   return keys;
+}
+
+export function isLoggedNutritionDay(day: DayTotals): boolean {
+  return day.mealsLogged > 0 || day.calories > 0 || day.protein > 0;
+}
+
+/** Logged days inside the last `windowDays` Eastern calendar days ending on `today`. */
+export function loggedDaysInWindow(days: DayTotals[], today: string, windowDays: number): DayTotals[] {
+  const keys = new Set(lastNDayKeys(today, windowDays));
+  return days
+    .filter((day) => keys.has(day.date) && isLoggedNutritionDay(day))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Trailing 7-calendar-day average of logged days ending on `asOf`, inclusive. */
+export function trailingSevenDayAverage(days: DayTotals[], asOf: string): AverageBlock {
+  return averageOf(loggedDaysInWindow(days, asOf, 7));
+}
+
+export function rollingSevenDaySeries(
+  days: DayTotals[],
+  points: { date: string }[],
+  metric: 'calories' | 'protein',
+): SparkPoint[] {
+  return points.map((point) => {
+    const avg = trailingSevenDayAverage(days, point.date);
+    return { date: point.date, value: metric === 'calories' ? avg.calories : avg.protein };
+  });
+}
+
+export function targetCompliance(
+  logged: DayTotals[],
+  targets: { calories: number; protein: number },
+): TargetCompliance {
+  let calorieHits = 0;
+  let proteinHits = 0;
+  for (const day of logged) {
+    if (day.calories <= targets.calories) calorieHits += 1;
+    if (day.protein >= targets.protein) proteinHits += 1;
+  }
+  return { days: logged.length, calorieHits, proteinHits };
+}
+
+export function compliancePercent(hits: number, days: number): number {
+  if (days <= 0) return 0;
+  return Math.round((hits / days) * 100);
+}
+
+export function complianceLabel(hits: number, days: number): string {
+  if (days <= 0) return '0/0 days (0%)';
+  return `${hits}/${days} days (${compliancePercent(hits, days)}%)`;
+}
+
+export function nutritionTrendCaption(loggedCount: number): string | null {
+  if (loggedCount <= 0) return 'No days logged in this window';
+  if (loggedCount === 1) return '1 day logged — rolling trend builds as more days are added';
+  if (loggedCount === 2) return '2 days logged — rolling trend builds as more days are added';
+  return null;
+}
+
+export function buildNutritionTrend(
+  days: DayTotals[],
+  today: string,
+  targets: { calories: number; protein: number },
+  windowDays: NutritionTrendWindow,
+): NutritionTrendModel {
+  const windowLogged = loggedDaysInWindow(days, today, windowDays);
+  return {
+    windowDays,
+    loggedDays: windowLogged,
+    caloriePoints: windowLogged.map((day) => ({ date: day.date, value: day.calories })),
+    proteinPoints: windowLogged.map((day) => ({ date: day.date, value: day.protein })),
+    calorieRolling: rollingSevenDaySeries(days, windowLogged, 'calories'),
+    proteinRolling: rollingSevenDaySeries(days, windowLogged, 'protein'),
+    rolling7: trailingSevenDayAverage(days, today),
+    windowAverage: averageOf(windowLogged),
+    compliance: targetCompliance(windowLogged, targets),
+    caption: nutritionTrendCaption(windowLogged.length),
+  };
 }
 
 export function buildNutritionPayload(tables: MealLogTables, today = easternToday()): NutritionPayload {
